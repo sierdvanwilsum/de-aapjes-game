@@ -256,6 +256,7 @@ function renderControl() {
   else if(!c) action=`<button class="btn full" data-host="next">Start eerste spel →</button>${state.mode!=='live'?'<button class="btn full start-christmas" data-action="open-christmas-confirm">START KERSTDINER</button>':''}`;
   else if(c.phase==='results') action=`<button class="btn full" data-host="next">${state.cursor>=state.schedule_count?'Start prijsuitreiking':'Volgende spel'} →</button>`;
   else if(c.phase==='subresults') action=`<button class="btn full" data-host="${c.step_index+1===c.series_total?'advance':'next'}">${c.step_index+1===c.series_total?'Toon eindklassement':'Volgende ronde'} →</button>`;
+  else if(c.phase==='tie_reveal') {action='<button class="btn full" data-host="advance">Toon uitleg beslissingsduel →</button>';guide='Alle biedingen en de spelers met het laagste bod zijn zichtbaar.';}
   else if(c.phase==='tie_prepare') {action=`<button class="btn full" data-host="start_duel" ${Date.now()/1000+serverOffset<c.prepare_until?'disabled':''}>Start beslissingsduel →</button>`;guide='Alle biedingen zijn zichtbaar. Spelers krijgen minimaal acht seconden voorbereiding.';}
   else if(c.phase==='paused') action='<button class="btn full" data-host="resume">Hervat spel →</button>';
   else if(c.kind==='geo'&&c.phase==='preview') {action='<button class="btn full" data-host="advance">Start gokfase op telefoons →</button>';guide=c.content.video?'Speel eerst de video met geluid af. De timer begint pas na jouw klik.':'Bekijk eerst de foto samen. De timer begint pas na jouw klik.';}

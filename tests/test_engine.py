@@ -51,8 +51,10 @@ class RulesTests(unittest.TestCase):
         c = self.active("auction")
         self.game.submit(self.p1["token"], c["id"], 0)
         self.game.submit(self.p2["token"], c["id"], 0)
-        self.assertEqual(c["phase"], "tie_prepare")
+        self.assertEqual(c["phase"], "tie_reveal")
         self.assertEqual(set(c["tie_ids"]), {self.p1["id"], self.p2["id"]})
+        self.game.advance()
+        self.assertEqual(c["phase"], "tie_prepare")
         self.assertGreaterEqual(c["prepare_until"], __import__("time").time() + 7)
         with self.assertRaises(ValueError):
             self.game.host_action("start_duel", {})

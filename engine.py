@@ -339,6 +339,9 @@ class Game:
                     c["started_at"] = c["ends_at"] = c["reveal_at"] = None
                     c["submissions"] = {}
                     c["results"] = None
+            elif c["phase"] == "tie_reveal":
+                c["phase"] = "tie_prepare"
+                c["prepare_until"] = now() + 8
             elif c["phase"] == "tie_prepare":
                 if now() < c["prepare_until"]:
                     raise ValueError("Geef spelers minstens acht seconden voorbereiding")
@@ -591,9 +594,9 @@ class Game:
             low = min(bids.values())
             tied = [pid for pid, bid in bids.items() if bid == low]
             if len(tied) > 1:
-                c["phase"] = "tie_prepare"
+                c["phase"] = "tie_reveal"
                 c["tie_ids"] = tied
-                c["prepare_until"] = now() + 8
+                c["prepare_until"] = None
                 c["go_at"] = None
                 c["ends_at"] = None
                 return
@@ -809,7 +812,7 @@ class Game:
                     if c["kind"] == "rebus" and c["phase"] in ("intro", "countdown") and not host:
                         c["content"].pop("clue", None)
                         c["content"].pop("image", None)
-                    if c["phase"] != "tie_prepare":
+                    if c["phase"] not in ("tie_reveal", "tie_prepare"):
                         c["submissions"] = {me["id"]: c["submissions"].get(me["id"])} if me and me["id"] in c["submissions"] else {}
                     if c["kind"] == "higherlower" and me and me["id"] in c["submissions"] and not c.get("individual_done"):
                         first, second = c["content"]["first"], c["content"]["second"]
