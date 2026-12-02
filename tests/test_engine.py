@@ -37,6 +37,16 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(ps[1]["budget"], 65)
         self.assertEqual(ps[1]["stats"]["auctions"], 1)
 
+    def test_ephemeral_state_mode_for_serverless_requests(self):
+        state = self.game.s
+        game = Game(initial_state=state)
+        game.join(game.s["room"], "Aap Drie")
+        self.assertEqual(len(game.s["players"]), 3)
+        self.assertEqual(len(state["players"]), 2)
+        restored = Game(initial_state=game.s)
+        self.assertEqual(restored.s["room"], game.s["room"])
+        self.assertEqual(restored.s["revision"], game.s["revision"])
+
     def test_equal_bids_start_duel(self):
         c = self.active("auction")
         self.game.submit(self.p1["token"], c["id"], 0)

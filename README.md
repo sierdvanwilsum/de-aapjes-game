@@ -21,18 +21,22 @@ Open op de computer:
 
 De terminal toont de hostcode, roomcode en de link voor telefoons. De hostcode staat ook in `runtime/host-pin.txt` (alleen leesbaar voor de lokale gebruiker). Open op iedere telefoon de getoonde `http://<lokaal-ip>:8765/?room=<code>` link, scan de QR-code op de tv of voer de roomcode handmatig in. Alle apparaten moeten op hetzelfde lokale netwerk zitten. Sta inkomende verbindingen op poort 8765 toe als macOS daarom vraagt. `ipconfig getifaddr en0` toont meestal het wifi-adres als de automatisch getoonde link niet klopt.
 
-## Online hosten met Vercel
+## Online hosting met Vercel en Supabase
 
-Vercel host de statische webinterface; de Python-server draait als een aparte always-on service op Render. Dit is nodig omdat de game live SSE-verbindingen en blijvende SQLite-/uploadopslag gebruikt. `vercel.json` stuurt de API, uploads en bronbestanden door naar de backend. De Render Blueprint gebruikt een persistent volume op `/var/data`; de speelsessie en hostcode blijven zo bestaan bij een nieuwe deploy.
+De online variant gebruikt statische webbestanden en Python Functions op Vercel; de blijvende spelstatus, transacties en privé-media staan in het bestaande Supabase-project. Spelstatus wordt met compare-and-swap opgeslagen, en Realtime stuurt alleen kamer-ID en revisienummer (geen geheime biedingen of antwoorden). Alle online API-aanroepen vereisen serverconfiguratie; zet geheimen uitsluitend in Vercel Environment Variables.
 
-1. Push de repository naar GitHub. De bronbestanden in `bronmateriaal/` worden meegeleverd; controleer dat je ze publiek wilt delen voordat je een publieke repository gebruikt. `runtime/`, lokale SQLite-databases en `.env`-bestanden worden niet gecommit.
-2. Importeer de repository in Render als Blueprint. De backend is ingesteld op Frankfurt en gebruikt een Starter-webservice met een persistent volume van 1 GB. Dit is een betaalde hostingkeuze; bevestig de actuele prijs in Render voordat je de Blueprint aanmaakt.
-3. Importeer dezelfde repository in Vercel. Gebruik de repository-root als project root; `vercel.json` stelt `web/` in als statische outputmap.
-4. Controleer het backenddomein in Render. Als het niet `https://de-aapjes-game-backend.onrender.com` is, pas dan in `vercel.json` alle drie de backendbestemmingen aan en deploy opnieuw naar Vercel.
-5. Stel in Render de omgevingsvariabele `PUBLIC_BASE_URL` in op de Vercel-productie-URL (bijvoorbeeld `https://jouw-project.vercel.app`) en deploy de backend opnieuw. De roomlink en QR-code wijzen dan naar de Vercel-site.
-6. Haal de hostcode uit de Render-startlog na de eerste start. Hostinlog gebeurt met die code; spelers doen mee met de roomcode en hebben geen account nodig.
+Vercel projectinstellingen:
 
-Zet `PUBLIC_BASE_URL` altijd op de HTTPS-productie-URL. De bronbeelden en video's worden vanaf de backend geserveerd en zijn publiek toegankelijk bij een openbare deployment.
+- Root Directory: repository-root.
+- Build Command: leeg/standaard; er is geen frontend-build nodig.
+- Output Directory: `web` (staat in `vercel.json`).
+- Installeer dependencies uit `requirements.txt`.
+- Stel voor Production én Preview `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY` en een zelfgekozen sterke `HOST_PIN` in. `SUPABASE_SERVICE_ROLE_KEY` is strikt server-side en mag nooit `NEXT_PUBLIC_*` heten of in frontendbestanden/repository staan.
+- De Vercel-functies geven een hostcode-login, QR-link en roomcode; spelers hoeven geen account te maken.
+
+De Supabase-migraties staan in `supabase/migrations/`. Ze maken uitsluitend tabellen met prefix `aapjes_`, een privébucket `de-aapjes-media` en de Realtime-broadcast voor spelrevisies. De bestaande Portfolio-tabellen en `portfolio-media`-bucket worden niet aangepast. De gamebestanden worden naar de private bucket gekopieerd; de lokale bronbestanden en `.MOV`-originelen blijven bewaard. Een geldige game-token is vereist om een tijdelijke media-URL op te vragen.
+
+De gratis Supabase-bucketlimiet is 50 MiB per object. Controleer de huidige Vercel- en Supabase-quota in hun dashboards; Free-projecten kunnen bij langdurige inactiviteit door Supabase worden gepauzeerd.
 
 De **Tv met regieknoppen** is bedoeld voor de laptop die je met de televisie verbindt: dezelfde pagina toont de video's en telkens één grote knop voor de volgende stap. Bij GeoGuessr speel je eerst de video met de knop **Speel met geluid** af. Daarna klik je **Start gokfase op telefoons**. De kaart opent na de korte aftelling op alle spelertelefoons. Na de timer verschijnt de uitslag met kaart, afstanden, dichtstbijzijnde en verst verwijderde speler. **Volgende ronde** toont meteen de volgende locatievideo. Bij andere spellen verschijnt de uitleg kort en start de ronde daarna vanzelf. Uitslagen blijven staan tot jij verder klikt. Extra functies zoals pauzeren, overslaan en inhoud bewerken staan onder **Extra regie en instellingen**. Heb je op deze laptop ook al als speler ingelogd, dan kun je onder **Speel zelf mee op deze laptop** je eigen spelerpagina openen. Klap dat paneel tijdens het spiegelen naar de tv dicht als je je antwoorden geheim wilt houden.
 
@@ -103,4 +107,4 @@ De tests controleren onder meer budgetgrenzen, geheime inzendingen, gelijk bod e
 
 Deze computer had bij het bouwen geen Node.js of npm. Daarom gebruikt de app Python standaardbibliotheek, SQLite, server-sent events (SSE) en browser-JavaScript in plaats van React/Express/Socket.IO. De server beheert de officiële staat; browsers krijgen correcte antwoorden, geheime biedingen en GeoGuessr-coördinaten pas na de onthulling. Reactie- en Perfect 20-tijden worden lokaal op het toestel gemeten; zoals bij elk partyspel met vrije telefoons zijn gemanipuleerde clients niet volledig te voorkomen.
 
-Alle spelonderdelen werken zonder externe accounts of betaalde spel-API's. Online hosting vereist wel een always-on backend met blijvende opslag; Vercel alleen kan de server en SQLite-opslag niet hosten. GeoGuessr laadt Leaflet en OpenStreetMap-kaarttegels alleen wanneer de kaart nodig is; zonder internet verschijnt een eenvoudige klikbare wereldgrid als fallback. De Leaflet-kaart vermeldt © OpenStreetMap-bijdragers. QR-codes worden met de Python-dependency `qrcode` gegenereerd. Gebruik HTTPS en stel `PUBLIC_BASE_URL` in op de publieke Vercel-URL.
+Alle spelonderdelen werken zonder externe spel-API's. Online hosting gebruikt Vercel Functions plus Supabase PostgreSQL/Realtime/Storage; de lokale ontwikkelserver blijft Python, SQLite en SSE gebruiken. GeoGuessr laadt Leaflet en OpenStreetMap-kaarttegels alleen wanneer de kaart nodig is; zonder internet verschijnt een eenvoudige klikbare wereldgrid als fallback. De Leaflet-kaart vermeldt © OpenStreetMap-bijdragers. QR-codes worden met de Python-dependency `qrcode` gegenereerd.

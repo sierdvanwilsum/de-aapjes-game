@@ -57,12 +57,18 @@ def default_state():
             "history": [], "settings": {"budget": 65, "points": [10, 7, 5, 3, 1, 0],
                                       "timers": DEFAULT_TIMERS.copy(), "series_rounds": {"geo": 8, "minority": 6},
                                       "sound": True},
-            "awards_stage": -1, "revision": 0, "schema_version": 2}
+            "awards_stage": -1, "revision": 0, "schema_version": 3,
+            "session_id": secrets.token_urlsafe(16)}
 
 def migrate_state(state):
     """Keep old scores/history while updating only future content and schedule."""
-    if state.get("schema_version", 1) >= 2:
+    version = state.get("schema_version", 1)
+    if version >= 3:
         return False
+    if version == 2:
+        state.setdefault("session_id", secrets.token_urlsafe(16))
+        state["schema_version"] = 3
+        return True
     settings = state.setdefault("settings", {})
     settings.setdefault("series_rounds", {"geo": 8, "minority": 6})
     settings["series_rounds"]["minority"] = 6
@@ -104,7 +110,8 @@ def migrate_state(state):
         p["stats"].setdefault("geo_total", None)
         p["stats"].setdefault("geo_rounds", [])
         p["stats"].setdefault("higherlower_best_streak", 0)
-    state["schema_version"] = 2
+    state["schema_version"] = 3
+    state.setdefault("session_id", secrets.token_urlsafe(16))
     return True
 
 def validate_content(kind, item):
@@ -161,23 +168,29 @@ def new_player(name, budget, bot=False, claimable=False):
                       "geo_total": None, "geo_rounds": []}}
 
 class Game:
-    def __init__(self, path):
+    def __init__(self, path=None, initial_state=None):
         self.lock = threading.RLock()
         self.condition = threading.Condition(self.lock)
-        self.db = Path(path)
-        self.db.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(str(self.db)) as con:
-            con.execute("CREATE TABLE IF NOT EXISTS game (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-            row = con.execute("SELECT value FROM game WHERE key='state'").fetchone()
-            self.s = json.loads(row[0]) if row else default_state()
-            if not row or migrate_state(self.s):
+        self.db = Path(path) if path is not None else None
+        if self.db is not None:
+            self.db.parent.mkdir(parents=True, exist_ok=True)
+            with sqlite3.connect(str(self.db)) as con:
+                con.execute("CREATE TABLE IF NOT EXISTS game (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+                row = con.execute("SELECT value FROM game WHERE key='state'").fetchone()
+                self.s = json.loads(row[0]) if row else default_state()
+                if not row or migrate_state(self.s):
+                    self._save()
+        else:
+            self.s = copy.deepcopy(initial_state) if initial_state is not None else default_state()
+            if migrate_state(self.s):
                 self._save()
 
     def _save(self):
         with self.condition:
             self.s["revision"] += 1
-            with sqlite3.connect(str(self.db)) as con:
-                con.execute("REPLACE INTO game VALUES ('state', ?)", (json.dumps(self.s, ensure_ascii=False),))
+            if self.db is not None:
+                with sqlite3.connect(str(self.db)) as con:
+                    con.execute("REPLACE INTO game VALUES ('state', ?)", (json.dumps(self.s, ensure_ascii=False),))
             self.condition.notify_all()
 
     def is_host(self, token):

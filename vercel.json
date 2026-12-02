@@ -3,16 +3,12 @@
   "outputDirectory": "web",
   "rewrites": [
     {
-      "source": "/api/:path*",
-      "destination": "https://de-aapjes-game-backend.onrender.com/api/:path*"
+      "source": "/bronmateriaal/:path*",
+      "destination": "/api/media?path=/bronmateriaal/:path*"
     },
     {
       "source": "/uploads/:path*",
-      "destination": "https://de-aapjes-game-backend.onrender.com/uploads/:path*"
-    },
-    {
-      "source": "/bronmateriaal/:path*",
-      "destination": "https://de-aapjes-game-backend.onrender.com/bronmateriaal/:path*"
+      "destination": "/api/media?path=/uploads/:path*"
     }
   ]
 }
