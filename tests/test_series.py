@@ -1,0 +1,287 @@
+import json
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from data import CATALOG, schedule
+from engine import Game, default_state, now
+from series import GEO_TIMEOUT_KM, higherlower_sequence, memory_results
+
+
+class SeriesTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / "game.sqlite3"
+        self.game = Game(self.path)
+        self.people = [self.game.join(self.game.s["room"], name) for name in ("Aap A", "Aap B", "Aap C")]
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def begin(self, kind):
+        self.game.start_round(kind)
+        self.game.advance()
+        self.game.advance()
+        if kind == "geo":
+            self.game.advance()
+        return self.game.s["current"]
+
+    def next_question(self):
+        self.game.advance()  # reveal -> next intro
+        self.game.advance()  # Geo preview, otherwise countdown
+        if self.game.s["current"]["kind"] == "geo":
+            self.game.advance()  # Geo countdown
+        self.game.advance()  # active
+
+    def test_geo_preview_waits_for_host_before_timer_and_hides_media_on_phone(self):
+        self.game.start_round("geo")
+        c = self.game.s["current"]
+        self.game.advance()
+        self.assertEqual(c["phase"], "preview")
+        self.assertIsNone(c["ends_at"])
+        phone = self.game.public_state(self.people[0]["token"])["current"]
+        tv = self.game.public_state()["current"]
+        self.assertNotIn("video", phone["content"])
+        self.assertNotIn("image", phone["content"])
+        self.assertTrue(tv["content"].get("image") or tv["content"].get("video"))
+        self.assertNotIn("lat", tv["content"])
+        self.game.tick()
+        self.assertEqual(c["phase"], "preview")
+        self.game.advance()
+        self.assertEqual(c["phase"], "countdown")
+        self.game.advance()
+        self.assertEqual(c["phase"], "active")
+        self.assertGreater(c["ends_at"], c["started_at"])
+        active_phone = self.game.public_state(self.people[0]["token"])["current"]
+        self.assertNotIn("video", active_phone["content"])
+        self.assertNotIn("image", active_phone["content"])
+
+    def test_simple_host_next_runs_geo_video_guess_result_then_next_video(self):
+        self.game.start_round("geo")
+        c = self.game.s["current"]
+        self.game.host_action("next", {})
+        self.assertEqual(c["phase"], "preview")
+        self.assertIsNone(c["ends_at"])
+        self.game.host_action("advance", {})
+        self.assertEqual(c["phase"], "countdown")
+        self.game.advance()
+        self.assertEqual(c["phase"], "active")
+        first = self.people[0]
+        self.game.submit(first["token"], c["id"], {"lat": c["content"]["lat"], "lng": c["content"]["lng"]}, 0)
+        self.game.advance()
+        self.assertEqual(c["phase"], "subresults")
+        self.assertEqual(c["results"]["detail"][first["id"]]["km"], 0)
+        self.game.host_action("next", {})
+        self.assertEqual(c["phase"], "preview")
+        self.assertEqual(c["step_index"], 1)
+        self.assertEqual([p["score"] for p in self.game.s["players"]], [0, 0, 0])
+
+    def test_simple_host_next_auto_starts_other_games(self):
+        self.game.host_action("next", {})
+        c = self.game.s["current"]
+        self.assertEqual(c["kind"], "auction")
+        self.assertEqual(c["phase"], "intro")
+        self.assertTrue(c["auto_intro"])
+        c["ends_at"] = now() - 1
+        self.game.tick()
+        self.assertEqual(c["phase"], "countdown")
+        c["ends_at"] = now() - 1
+        self.game.tick()
+        self.assertEqual(c["phase"], "active")
+        c["phase"] = "results"
+        c["results"] = {"skipped": True}
+        self.game.host_action("next", {})
+        following = self.game.s["current"]
+        self.assertEqual(following["kind"], "perfect20")
+        self.assertEqual(following["phase"], "intro")
+        self.assertTrue(following["auto_intro"])
+
+    def test_geo_skips_unpinned_or_unconfirmed_personal_locations(self):
+        original = self.game.s["catalog"]["geo"]
+        pending = {"title": "Nog pinnen", "image": "", "video": "/bronmateriaal/locaties/concept.m4v",
+                   "location": "Adres nog controleren", "lat": 0, "lng": 0, "needs_pin": True}
+        uncertain = {**pending, "title": "Nog controleren", "needs_pin": False, "needs_match": True}
+        ready = {**pending, "title": "Klaar", "lat": 52.4401351, "lng": 5.7674905,
+                 "needs_pin": False, "needs_match": False}
+        self.game.s["catalog"]["geo"] = [pending, uncertain, ready] + original
+        self.game.start_round("geo")
+        titles = [item["title"] for item in self.game.s["current"]["series_items"]]
+        self.assertIn("Klaar", titles)
+        self.assertNotIn("Nog pinnen", titles)
+        self.assertNotIn("Nog controleren", titles)
+        self.assertEqual(len(titles), 8)
+        self.game.s["current"] = None
+        pending["lat"], pending["lng"], pending["needs_pin"] = 39.7, 2.8, False
+        uncertain["needs_match"] = False
+        self.game.start_round("geo")
+        next_titles = [item["title"] for item in self.game.s["current"]["series_items"]]
+        self.assertIn("Nog pinnen", next_titles)
+        self.assertIn("Nog controleren", next_titles)
+
+    def test_perfect_20_hides_time_and_times_out_at_35(self):
+        c = self.begin("perfect20")
+        self.assertAlmostEqual(c["ends_at"] - c["started_at"], 35, delta=.01)
+        c["started_at"] = now() - 34
+        view = self.game.public_state(self.people[0]["token"])["current"]
+        self.assertIsNone(view["submitted_count"])
+        self.game.submit(self.people[0]["token"], c["id"], 20.141)
+        private_view = self.game.public_state(self.people[0]["token"])["current"]
+        self.assertEqual(private_view["submissions"][self.people[0]["id"]], True)
+        self.assertNotIn("20.141", json.dumps(private_view))
+        c["ends_at"] = now() - 1
+        self.game.tick()
+        self.assertEqual(c["phase"], "results")
+        self.assertTrue(c["results"]["detail"][self.people[1]["id"]]["timeout"])
+        self.assertAlmostEqual(c["results"]["detail"][self.people[0]["id"]]["deviation"], .141)
+
+    def test_rebus_keeps_wrong_attempts_secret_until_result(self):
+        c = self.begin("rebus")
+        self.game.submit(self.people[0]["token"], c["id"], "apenfeest")
+        self.game.submit(self.people[0]["token"], c["id"], "kerst diner")
+        other_view = self.game.public_state(self.people[1]["token"])["current"]
+        self.assertEqual(other_view["attempts"], {self.people[1]["id"]: []})
+        self.assertNotIn("kerstdiner", json.dumps(other_view))
+        self.game.submit(self.people[1]["token"], c["id"], "kerstdiner")
+        c["ends_at"] = now() - 1
+        self.game.tick()
+        attempts = c["results"]["detail"][self.people[0]["id"]]["attempts"]
+        self.assertEqual([a["correct"] for a in attempts], [False, True])
+        self.assertEqual([a["value"] for a in attempts], ["apenfeest", "kerst diner"])
+
+    def test_memory_accepts_one_typo_and_deduplicates(self):
+        result = memory_results(["denneboom", "dennenboom", "kaars", "onzin"],
+                                {"items": ["dennenboom", "kaars", "ster"]})
+        self.assertEqual(result["count"], 2)
+        self.assertTrue(result["responses"][0]["correct"])
+        self.assertTrue(result["responses"][1]["duplicate"])
+        self.assertFalse(result["responses"][3]["correct"])
+
+    def test_higher_lower_order_and_one_award(self):
+        sequence = higherlower_sequence(CATALOG["higherlower"])
+        gaps = [item["difficulty_gap"] for item in sequence]
+        self.assertEqual(len(sequence), 10)
+        self.assertTrue(all(left > right for left, right in zip(gaps, gaps[1:])))
+        c = self.begin("higherlower")
+        starting_scores = [p["score"] for p in self.game.s["players"]]
+        for step in range(c["series_total"]):
+            if step:
+                self.next_question()
+            actual = "higher" if c["content"]["second"]["followers"] > c["content"]["first"]["followers"] else "lower"
+            wrong = "lower" if actual == "higher" else "higher"
+            for index, person in enumerate(self.people):
+                choice = actual if index == 0 and step != 2 else wrong
+                self.game.submit(person["token"], c["id"], choice, step)
+            self.assertEqual([p["score"] for p in self.game.s["players"]], starting_scores)
+            if step == 2:
+                self.assertEqual(c["aggregate"][self.people[0]["id"]]["streak"], 0)
+            if step == 3:
+                self.assertEqual(c["aggregate"][self.people[0]["id"]]["streak"], 1)
+        self.game.advance()
+        self.assertEqual(c["phase"], "results")
+        self.assertEqual(len(self.game.s["history"]), 1)
+        self.assertEqual(c["results"]["detail"][self.people[0]["id"]]["wrong"], 1)
+        self.assertEqual(self.game.s["players"][0]["score"], 10)
+        self.assertEqual(self.game.s["players"][0]["stats"]["positions"], [1])
+
+    def test_higher_lower_total_correct_beats_longer_streak(self):
+        c = self.begin("higherlower")
+        for step in range(c["series_total"]):
+            if step:
+                self.next_question()
+            actual = "higher" if c["content"]["second"]["followers"] > c["content"]["first"]["followers"] else "lower"
+            wrong = "lower" if actual == "higher" else "higher"
+            # A heeft zes goed, maar nooit een streak boven twee. B heeft vijf goed op rij.
+            for person, good in zip(self.people, (step in (0, 1, 3, 4, 6, 8), step < 5, False)):
+                self.game.submit(person["token"], c["id"], actual if good else wrong, step)
+        self.game.advance()
+        a, b = self.people[:2]
+        self.assertEqual(c["results"]["detail"][a["id"]]["correct"], 6)
+        self.assertEqual(c["results"]["detail"][b["id"]]["best_streak"], 5)
+        self.assertEqual(c["results"]["ranks"][a["id"]]["rank"], 1)
+        self.assertEqual(c["results"]["ranks"][b["id"]]["rank"], 2)
+        self.assertEqual(len(self.game.s["history"]), 1)
+
+    def test_higher_lower_reports_good_or_wrong_only_to_submitter(self):
+        c = self.begin("higherlower")
+        actual = "higher" if c["content"]["second"]["followers"] > c["content"]["first"]["followers"] else "lower"
+        wrong = "lower" if actual == "higher" else "higher"
+        good_result = self.game.submit(self.people[0]["token"], c["id"], actual, 0)
+        wrong_result = self.game.submit(self.people[1]["token"], c["id"], wrong, 0)
+        self.assertEqual(good_result, {"correct": True})
+        self.assertEqual(wrong_result, {"correct": False})
+        self.assertEqual(self.game.public_state(self.people[0]["token"])["current"]["my_feedback"], {"correct": True})
+        self.assertEqual(self.game.public_state(self.people[1]["token"])["current"]["my_feedback"], {"correct": False})
+        other_view = self.game.public_state(self.people[2]["token"])["current"]
+        self.assertEqual(other_view["submissions"], {})
+        self.assertNotIn("my_feedback", other_view)
+        self.assertNotIn("followers", other_view["content"]["second"])
+
+    def test_minority_six_questions_count_once(self):
+        self.assertEqual([tuple(item["options"]) for item in CATALOG["minority"]], [
+            ("XTC", "MDMA"), ("Mims", "Fleur"), ("Shaffy", "Pinko"),
+            ("Rob van Nood", "Adne"), ("Prr Prr Patapim", "Tum Tum Tum Sahur"),
+            ("Feyenoord", "Ajax")])
+        for item in CATALOG["minority"]:
+            for image in item["images"]:
+                self.assertTrue((Path(__file__).parents[1] / image.lstrip("/")).is_file(), image)
+        c = self.begin("minority")
+        self.assertEqual(c["series_total"], 6)
+        for step in range(6):
+            if step:
+                self.next_question()
+            for person, choice in zip(self.people, (0, 0, 1)):
+                self.game.submit(person["token"], c["id"], choice, step)
+            self.assertEqual([p["score"] for p in self.game.s["players"]], [0, 0, 0])
+            self.assertEqual(c["results"]["standings"][self.people[2]["id"]], step+1)
+        self.game.advance()
+        self.assertEqual(self.game.s["players"][2]["score"], 10)
+        self.assertEqual(len(self.game.s["history"]), 1)
+
+    def test_geo_penalty_cumulative_and_final_hidden(self):
+        c = self.begin("geo")
+        self.assertEqual(c["series_total"], 8)
+        for step in range(8):
+            if step:
+                self.next_question()
+            answer = {"lat": c["content"]["lat"], "lng": c["content"]["lng"]}
+            self.game.submit(self.people[0]["token"], c["id"], answer, step)
+            self.game.submit(self.people[2]["token"], c["id"], {"lat": 0, "lng": 0}, step)
+            self.game.advance()  # close early: Aap B placed no pin
+            self.assertEqual(c["results"]["detail"][self.people[1]["id"]]["km"], GEO_TIMEOUT_KM)
+            if step < 7:
+                self.assertIn("standings", c["results"])
+            else:
+                self.assertNotIn("standings", c["results"])
+            self.assertEqual([p["score"] for p in self.game.s["players"]], [0, 0, 0])
+        reloaded = Game(self.path)
+        self.assertEqual(reloaded.s["current"]["step_index"], 7)
+        self.assertEqual(len(reloaded.s["current"]["rounds"]), 8)
+        self.game.advance()
+        self.assertEqual(c["phase"], "results")
+        self.assertEqual(c["results"]["detail"][self.people[1]["id"]]["total_km"], 8*GEO_TIMEOUT_KM)
+        self.assertEqual(self.game.s["players"][0]["score"], 10)
+        self.assertEqual(len(self.game.s["history"]), 1)
+
+    def test_award_show_reveal_order(self):
+        self.game.join(self.game.s["room"], "Aap D")
+        self.game.join(self.game.s["room"], "Aap E")
+        for index, p in enumerate(self.game.s["players"]):
+            p["score"] = 30-index*10
+        steps = self.game.award_steps()
+        self.assertEqual([s["rank"] for s in steps[:3]], [3, 2, 1])
+        self.assertEqual([s["type"] for s in steps[3:7]],
+                         ["last_two", "placement", "underaap", "full"])
+        self.game.host_action("awards", {})
+        self.assertEqual(self.game.s["awards_stage"], 0)
+        self.game.host_action("awards", {})
+        self.assertEqual(self.game.s["awards_stage"], 1)
+
+    def test_default_schedule_has_one_full_game_each(self):
+        order = schedule()
+        self.assertEqual(len(order), 30)
+        for kind in ("higherlower", "minority", "geo"):
+            self.assertEqual(order.count(kind), 1)
+
+if __name__ == "__main__":
+    unittest.main()

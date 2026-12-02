@@ -1,0 +1,106 @@
+# DE AAPJES 🙈🙊🐒🐵 — Christmas Game Edition 2026
+
+Een lokaal te draaien partygame voor 2–12 spelers, met één tv-scherm, een beveiligde hostomgeving en telefoons voor geheime antwoorden. De standaardvolgorde bevat 30 onderdelen: 15 veilingen en 15 volledige minigames. Instagram Higher or Lower, Minority Game en GeoGuessr bevatten meerdere vragen binnen één onderdeel.
+
+## Snel starten
+
+Vereist **Python 3.9 of nieuwer**.
+
+```bash
+cd "/Users/operationeellaptop/Desktop/Ai projecten/De aapjes game "
+python3 -m pip install -r requirements.txt
+python3 -B server.py
+```
+
+Open op de computer:
+
+- **Tv met regieknoppen op dezelfde laptop:** <http://localhost:8765/?screen=control>
+- **Host en contentbeheer:** <http://localhost:8765/?screen=host>
+- **Tv zonder knoppen:** <http://localhost:8765/?screen=tv>
+- **Speler op deze laptop:** <http://localhost:8765/?screen=player>
+
+De terminal toont de hostcode, roomcode en de link voor telefoons. De hostcode staat ook in `runtime/host-pin.txt` (alleen leesbaar voor de lokale gebruiker). Open op iedere telefoon de getoonde `http://<lokaal-ip>:8765/?room=<code>` link, scan de QR-code op de tv of voer de roomcode handmatig in. Alle apparaten moeten op hetzelfde lokale netwerk zitten. Sta inkomende verbindingen op poort 8765 toe als macOS daarom vraagt. `ipconfig getifaddr en0` toont meestal het wifi-adres als de automatisch getoonde link niet klopt.
+
+## Online hosten met Vercel
+
+Vercel host de statische webinterface; de Python-server draait als een aparte always-on service op Render. Dit is nodig omdat de game live SSE-verbindingen en blijvende SQLite-/uploadopslag gebruikt. `vercel.json` stuurt de API, uploads en bronbestanden door naar de backend. De Render Blueprint gebruikt een persistent volume op `/var/data`; de speelsessie en hostcode blijven zo bestaan bij een nieuwe deploy.
+
+1. Push de repository naar GitHub. De bronbestanden in `bronmateriaal/` worden meegeleverd; controleer dat je ze publiek wilt delen voordat je een publieke repository gebruikt. `runtime/`, lokale SQLite-databases en `.env`-bestanden worden niet gecommit.
+2. Importeer de repository in Render als Blueprint. De backend is ingesteld op Frankfurt en gebruikt een Starter-webservice met een persistent volume van 1 GB. Dit is een betaalde hostingkeuze; bevestig de actuele prijs in Render voordat je de Blueprint aanmaakt.
+3. Importeer dezelfde repository in Vercel. Gebruik de repository-root als project root; `vercel.json` stelt `web/` in als statische outputmap.
+4. Controleer het backenddomein in Render. Als het niet `https://de-aapjes-game-backend.onrender.com` is, pas dan in `vercel.json` alle drie de backendbestemmingen aan en deploy opnieuw naar Vercel.
+5. Stel in Render de omgevingsvariabele `PUBLIC_BASE_URL` in op de Vercel-productie-URL (bijvoorbeeld `https://jouw-project.vercel.app`) en deploy de backend opnieuw. De roomlink en QR-code wijzen dan naar de Vercel-site.
+6. Haal de hostcode uit de Render-startlog na de eerste start. Hostinlog gebeurt met die code; spelers doen mee met de roomcode en hebben geen account nodig.
+
+Zet `PUBLIC_BASE_URL` altijd op de HTTPS-productie-URL. De bronbeelden en video's worden vanaf de backend geserveerd en zijn publiek toegankelijk bij een openbare deployment.
+
+De **Tv met regieknoppen** is bedoeld voor de laptop die je met de televisie verbindt: dezelfde pagina toont de video's en telkens één grote knop voor de volgende stap. Bij GeoGuessr speel je eerst de video met de knop **Speel met geluid** af. Daarna klik je **Start gokfase op telefoons**. De kaart opent na de korte aftelling op alle spelertelefoons. Na de timer verschijnt de uitslag met kaart, afstanden, dichtstbijzijnde en verst verwijderde speler. **Volgende ronde** toont meteen de volgende locatievideo. Bij andere spellen verschijnt de uitleg kort en start de ronde daarna vanzelf. Uitslagen blijven staan tot jij verder klikt. Extra functies zoals pauzeren, overslaan en inhoud bewerken staan onder **Extra regie en instellingen**. Heb je op deze laptop ook al als speler ingelogd, dan kun je onder **Speel zelf mee op deze laptop** je eigen spelerpagina openen. Klap dat paneel tijdens het spiegelen naar de tv dicht als je je antwoorden geheim wilt houden.
+
+Stop de server met `Ctrl+C`. De voortgang blijft bewaard in `runtime/game.sqlite3`; opnieuw starten herstelt de kamer. Maak voor een back-up een kopie van de hele `runtime/` map.
+
+## Spelen
+
+1. Log als host in op **Tv met regieknoppen** op de laptop die aan de televisie hangt. Op die pagina zie je de live tv-presentatie en bedien je de rondes, pauzes, video's en onthullingen. Open **Host en contentbeheer** in een tweede tab als je tussendoor gegevens wilt aanpassen.
+2. Laat spelers via QR/link/roomcode deelnemen. Wie zijn pagina vernieuwt, blijft aangemeld via een lokaal opgeslagen token.
+3. Kies **Start eerste ronde**, of selecteer een spel handmatig. Iedere ronde heeft een intro, countdown, speelinterface en uitslag.
+4. Gebruik **Pauzeer**, **Hervat**, **Sla ronde over** en **Speel opnieuw** in de regiekamer. Opnieuw spelen draait de score en budgetwijzigingen van die ronde terug voordat de nieuwe poging begint.
+5. Gebruik het tabblad **Content** om opdrachten, vragen, antwoorden en afbeeldingen zonder code te bewerken. In **Speelschema** kun je onderdelen verplaatsen, verwijderen en toevoegen.
+6. Kies **Start prijsuitreiking**. De host onthult handmatig plaats 3, 2 en 1, daarna de overige spelers, de laatste twee, het volledige klassement en de individuele awards.
+
+**Testmodus:** de knop **Vul aan met 9 testspelers** voegt fictieve bots toe. Zij antwoorden automatisch, zodat de host alle rondes alleen kan bekijken. Voor een echte sessie start je daarna een nieuwe speelsessie. Handmatig toegevoegde spelers reserveren een naam en kunnen die via de deelnamelink claimen.
+
+**Een minigame direct testen:** open **Overzicht**, kies onder **Kies zelf het volgende spel** een spel en klik **Start geselecteerd spel**. Klik op **Start countdown**; speel op je telefoon mee of laat de testspelers antwoorden. Bij de uitslag blijft het scherm staan. Voor Instagram, Minority en GeoGuessr klik je na elke vraag op **Volgende vraag** en pas na de laatste op **Onthul eindklassement**. Opnieuw spelen en een nieuwe sessie wijzigen officiële scores; gebruik de testmodus voordat je de echte avond begint.
+
+**GeoGuessr met video en geluid:** de tv toont eerst de video of foto. Spelers zien op hun telefoon alleen dat ze naar de tv moeten kijken; de goktimer loopt nog niet. Klik **Speel met geluid** op de tv-regiepagina. Beeld en een afzonderlijk AAC-audiospoor starten samen; gebruik de zichtbare knoppen voor pauze, opnieuw afspelen en volume. De zeven aangeleverde video’s hebben een eigen M4A-audiobestand in `bronmateriaal/locaties/audio/`. Voor nieuwe MP4- en M4V-bestanden in `bronmateriaal/locaties/` of via de host-upload maakt de server op macOS automatisch zo’n audiobestand bij de eerste afspeelbeurt. Daarna klik je **Start gokfase op telefoons**. Na de korte aftelling verschijnt de kaart op de telefoons en begint de ingestelde timer. Onder **Extra regie en instellingen** kun je **Test tv-geluid** gebruiken om de geluidsuitvoer van je laptop en televisie te controleren.
+
+Bij Instagram Higher or Lower en Rebus Race krijgt iedere speler direct na zijn eigen antwoord **Goed** of **Fout** te zien. Een fout Rebus-antwoord mag opnieuw worden geprobeerd. Bij Minority Game en andere spellen waarvan de uitkomst pas na alle inzendingen vaststaat, verschijnt persoonlijke feedback op het uitslagscherm. Geheugenantwoorden en Rebus-pogingen worden daar per antwoord als **goed** of **fout** gemarkeerd. Andere spelers zien iemands geheime antwoord pas na de onthulling.
+
+**Minority Game:** zes opeenvolgende rondes vormen één spel en leveren pas na de gezamenlijke einduitslag competitiepunten op. De zes paren staan in [bronmateriaal/minority](bronmateriaal/minority/), met herkenbare bestandsnamen. Op tv en telefoon staan de afbeeldingen naast elkaar met een VS-teken; de telefoonkaarten zijn aanklikbaar. Je kunt beide afbeeldingen per ronde vervangen onder **Host → Content → Minority Game**.
+
+## Spelregels en scores
+
+Iedere speler begint met 65 **virtuele biedpunten**. Bij The Auction biedt iedereen een geheel getal van 0 tot het resterende budget. Het laagste bod voert de opdracht uit en betaalt niets; alle anderen betalen hun eigen bod. Bij gelijk laagste bod beslist een reactieduel: de langzaamste geldige tikker krijgt de opdracht. Alcohol is optioneel en staat los van biedpunten; opdrachten bevatten een alternatief.
+
+Minigames gebruiken standaard 10, 7, 5, 3, 1 en 0 punten voor de posities. Gedeelde plaatsen krijgen het gemiddelde van de betrokken posities. Perfect 20 heeft een verborgen klok en een limiet van 35 seconden. Instagram Higher or Lower is één spel met meerdere vragen: het totaal aantal goede antwoorden bepaalt de uitslag, de hoogste streak breekt een gelijke stand en een fout antwoord sluit niemand uit. Minority Game bestaat uit zes beeldkeuzes; bij gelijke groepen en unanimiteit krijgt niemand een spelpunt. GeoGuessr telt standaard acht locaties en gebruikt de totale afstand; geen pin kost 20.040 km. Elk van deze volledige minigames levert maar één keer competitiepunten op. De host kan de puntwaarden, de meeste timers, het GeoGuessr-rondenaantal, startbudgetten, scores, opdracht en uitvoerder van de laatste veiling aanpassen.
+
+De server bewaart ook gewonnen/verloren minigames, uitgevoerde opdrachten, uitgegeven en resterende biedpunten, beste reactie- en GeoGuessr-resultaten, beste geheugenprestatie en de gespeelde posities (waaruit de gemiddelde positie volgt).
+
+## Content en bulkimport
+
+In de hostomgeving kun je JPG, PNG, WebP en GIF uploaden (maximaal 5 MB per bestand), en voor GeoGuessr ook MP4 of WebM (maximaal 50 MB). Voor GeoGuessr klik je op de kaart om de juiste locatie vast te leggen. Memory Madness toont 19 woorden 20 seconden lang; daarna hebben spelers 60 seconden om antwoorden in te vullen, gescheiden door komma's of nieuwe regels. De uitslag toont goede en foute antwoorden en vergeten woorden. Bij Memory Madness kun je woorden en afbeeldingen met labels toevoegen. De meegeleverde locaties gebruiken lokale tijdelijke illustraties; vervang die later door je eigen foto's of video's.
+
+Je kunt GeoGuessr-video's en -foto's ook rechtstreeks in [bronmateriaal/locaties](bronmateriaal/locaties/) zetten. Kies het bestand daarna in **Host → Content → GeoGuessr** via **Kies uit bronmateriaal/locaties** en bewaar de locatie. De map wordt zonder herstart opnieuw ingelezen. MP4, M4V en WebM worden aangeboden. De vijf aangeleverde MOV-bestanden hebben browsergeschikte M4V-kopieën gekregen; de originelen blijven in de map staan. Bestanden in deze map worden rechtstreeks geserveerd; gebruik voor een vlotte tv-weergave korte, gecomprimeerde video's.
+
+De zeven aangeleverde videobeschrijvingen en adressen staan in [bronmateriaal/locaties/koppelingen.md](bronmateriaal/locaties/koppelingen.md), met de gegevens ook in [koppelingen.json](bronmateriaal/locaties/koppelingen.json). Zes Nederlandse locaties zijn met gecontroleerde adrespinnen speelbaar, waaronder de door de gebruiker bevestigde Wilnis-video. Mallorca wacht op een exacte pin en wordt automatisch overgeslagen; twee bestaande testlocaties vullen de acht rondes aan. In de hostomgeving staat wat nog nodig is.
+
+De elf aangeleverde Instagram-screenshots zijn uitgelezen. Accountgegevens en uitgesneden profielfoto's staan al in de voorbeeldcontent. De originele screenshots worden pas na beantwoording getoond, omdat ze de volgeraantallen verraden. Controleer de namen en cijfers in [bronmateriaal/instagram-gegevens.md](bronmateriaal/instagram-gegevens.md); de weergavenaam van `goos.vm` ontbreekt. Zie [bronmateriaal/README.md](bronmateriaal/README.md) voor toevoegen of vervangen van foto's.
+
+**Download content en schema** exporteert één JSON-bestand met `players`, `catalog`, `schedule` en `settings`. **Importeer JSON-bestand** laadt dit in. Het voorbeeld staat in [examples/import-template.json](examples/import-template.json). Een geïmporteerde spelersnaam wordt gereserveerd; de speler claimt zijn profiel bij deelname met precies die naam. Foto's in bulkimport zijn URL's of paden naar al geüploade bestanden. Upload nieuwe bestanden eerst via de hostomgeving.
+
+Contentvelden per spel:
+
+| Spel | Belangrijkste velden |
+| --- | --- |
+| The Auction | `title`, `text`, `alternative` |
+| Perfect 20 / Reaction Battle | `title` |
+| Rebus Race | `title`, `clue` of `image`, `answers` (lijst met schrijfwijzen) |
+| Higher or Lower | Per account `username`, `name`, `photo`, `source_image`, `followers`, `following`, `posts` |
+| Memory Madness | `items` (woorden), `cards` (lijst met `label` en `image`) |
+| Closest Wins | `question`, `answer`, `unit`, `source` |
+| Minority Game | `question`, `options` (precies twee teksten) |
+| GeoGuessr | `image` of `video`, `hint`, `location`, `lat`, `lng` |
+
+## Tests
+
+```bash
+python3 -B -m unittest discover -s tests -v
+osascript -l JavaScript tests/ui_smoke.js  # macOS: rendert 112 schermvarianten
+```
+
+De tests controleren onder meer budgetgrenzen, geheime inzendingen, gelijk bod en duel, de verborgen Perfect 20-klok en time-out, Rebus-pogingen, geheugen zonder dubbeltellingen en met kleine spelfouten, Higher or Lower-streaks, zes Minority-vragen, acht GeoGuessr-locaties en strafafstand, Haversine-afstanden, reconnect en de handmatige finale.
+
+## Techniek en grenzen
+
+Deze computer had bij het bouwen geen Node.js of npm. Daarom gebruikt de app Python standaardbibliotheek, SQLite, server-sent events (SSE) en browser-JavaScript in plaats van React/Express/Socket.IO. De server beheert de officiële staat; browsers krijgen correcte antwoorden, geheime biedingen en GeoGuessr-coördinaten pas na de onthulling. Reactie- en Perfect 20-tijden worden lokaal op het toestel gemeten; zoals bij elk partyspel met vrije telefoons zijn gemanipuleerde clients niet volledig te voorkomen.
+
+Alle spelonderdelen werken zonder externe accounts of betaalde spel-API's. Online hosting vereist wel een always-on backend met blijvende opslag; Vercel alleen kan de server en SQLite-opslag niet hosten. GeoGuessr laadt Leaflet en OpenStreetMap-kaarttegels alleen wanneer de kaart nodig is; zonder internet verschijnt een eenvoudige klikbare wereldgrid als fallback. De Leaflet-kaart vermeldt © OpenStreetMap-bijdragers. QR-codes worden met de Python-dependency `qrcode` gegenereerd. Gebruik HTTPS en stel `PUBLIC_BASE_URL` in op de publieke Vercel-URL.

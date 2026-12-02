@@ -1,0 +1,571 @@
+{
+  "players": [
+    {
+      "name": "Voorbeeldspeler",
+      "photo": "",
+      "instagram": {
+        "followers": 0,
+        "following": 0,
+        "posts": 0
+      }
+    }
+  ],
+  "catalog": {
+    "auction": [
+      {
+        "title": "Het kersttoostje",
+        "text": "Breng een dramatische kersttoost uit alsof je een Oscar wint.",
+        "alternative": "Doe het met een glas water of zonder drankje."
+      },
+      {
+        "title": "De aap uit de mouw",
+        "text": "Vertel een onschuldig gênant verhaal over jezelf.",
+        "alternative": "Laat de groep een fictief verhaal verzinnen dat je voorleest."
+      },
+      {
+        "title": "Kerstkaraoke",
+        "text": "Zing het refrein van een kerstlied met volle overtuiging.",
+        "alternative": "Hum het refrein als stille disco."
+      },
+      {
+        "title": "De butler",
+        "text": "Serveer de volgende ronde snacks met een chic accent.",
+        "alternative": "Deel complimenten uit alsof je een butler bent."
+      },
+      {
+        "title": "Foute kersttrui",
+        "text": "Geef een modeshow van 20 seconden met wat je nu draagt.",
+        "alternative": "Geef iemand anders een modeshowcommentaar."
+      }
+    ],
+    "perfect20": [
+      {
+        "title": "De klok liegt niet"
+      }
+    ],
+    "rebus": [
+      {
+        "title": "Rebus 1",
+        "clue": "🌲 + 🎄 + 🍽️",
+        "image": "",
+        "answers": [
+          "kerstdiner",
+          "kerst diner"
+        ]
+      },
+      {
+        "title": "Rebus 2",
+        "clue": "🐒 + 🏠",
+        "image": "",
+        "answers": [
+          "apenhuis",
+          "apen huis"
+        ]
+      },
+      {
+        "title": "Rebus 3",
+        "clue": "❄️ + 👨",
+        "image": "",
+        "answers": [
+          "sneeuwman",
+          "sneeuw man"
+        ]
+      }
+    ],
+    "higherlower": [
+      {
+        "username": "rijkharmsen",
+        "name": "Rijk",
+        "followers": 575,
+        "following": 654,
+        "posts": 7,
+        "photo": "/bronmateriaal/instagram/profieluitsneden/rijkharmsen.png",
+        "source_image": "/bronmateriaal/instagram/IMG_2723.jpg"
+      },
+      {
+        "username": "goos.vm",
+        "name": "Goos",
+        "followers": 361,
+        "following": 446,
+        "posts": 19,
+        "photo": "/bronmateriaal/instagram/profieluitsneden/goos.vm.png",
+        "source_image": "/bronmateriaal/instagram/IMG_2724.jpg"
+      },
+      {
+        "username": "maartenoh",
+        "name": "Maarten",
+        "followers": 939,
+        "following": 844,
+        "posts": 1,
+        "photo": "/bronmateriaal/instagram/profieluitsneden/maartenoh.png",
+        "source_image": "/bronmateriaal/instagram/IMG_2725.jpg"
+      },
+      {
+        "username": "willemnicolaas_",
+        "name": "willem",
+        "followers": 758,
+        "following": 1352,
+        "posts": 7,
+        "photo": "/bronmateriaal/instagram/profieluitsneden/willemnicolaas_.png",
+        "source_image": "/bronmateriaal/instagram/IMG_2726.jpg"
+      },
+      {
+        "username": "semknopjes_",
+        "name": "Sem Knopjes",
+        "followers": 2000,
+        "following": 1298,
+        "posts": 12,
+        "photo": "/bronmateriaal/instagram/profieluitsneden/semknopjes_.png",
+        "source_image": "/bronmateriaal/instagram/IMG_2727.jpg"
+      },
+      {
+        "username": "larskeijzerr",
+        "name": "Lars keijzer",
+        "followers": 580,
+        "following": 543,
+        "posts": 0,
+        "photo": "/bronmateriaal/instagram/profieluitsneden/larskeijzerr.png",
+        "source_image": "/bronmateriaal/instagram/IMG_2728.jpg"
+      },
+      {
+        "username": "bramsijbesma_",
+        "name": "Bram",
+        "followers": 583,
+        "following": 1189,
+        "posts": 5,
+        "photo": "/bronmateriaal/instagram/profieluitsneden/bramsijbesma_.png",
+        "source_image": "/bronmateriaal/instagram/IMG_2729.jpg"
+      },
+      {
+        "username": "ties.keijzer",
+        "name": "Ties Keijzer",
+        "followers": 634,
+        "following": 698,
+        "posts": 1,
+        "photo": "/bronmateriaal/instagram/profieluitsneden/ties.keijzer.png",
+        "source_image": "/bronmateriaal/instagram/IMG_2730.jpg"
+      },
+      {
+        "username": "reyer.vb",
+        "name": "Reyer VB",
+        "followers": 732,
+        "following": 791,
+        "posts": 12,
+        "photo": "/bronmateriaal/instagram/profieluitsneden/reyer.vb.png",
+        "source_image": "/bronmateriaal/instagram/IMG_2731.jpg"
+      },
+      {
+        "username": "david._11",
+        "name": "David",
+        "followers": 369,
+        "following": 926,
+        "posts": 0,
+        "photo": "/bronmateriaal/instagram/profieluitsneden/david._11.png",
+        "source_image": "/bronmateriaal/instagram/IMG_2732.jpg"
+      },
+      {
+        "username": "sierd.vw",
+        "name": "Sierd Van Wilsum",
+        "followers": 447,
+        "following": 526,
+        "posts": 5,
+        "photo": "/bronmateriaal/instagram/profieluitsneden/sierd.vw.png",
+        "source_image": "/bronmateriaal/instagram/IMG_2733.jpg"
+      }
+    ],
+    "reaction": [
+      {
+        "title": "Wacht op groen"
+      }
+    ],
+    "memory": [
+      {
+        "title": "De Aapjes-geheugentest",
+        "items": [
+          "Lowlands",
+          "Mallorca",
+          "Scoop",
+          "Woeste",
+          "Melanie",
+          "Skate Cafe",
+          "Gay",
+          "Stripper",
+          "Portugal",
+          "Gogetter",
+          "Latjetrap",
+          "DOB",
+          "Meester Nick",
+          "Meester Menno",
+          "Nigger",
+          "360 No Scope",
+          "Poker",
+          "Beverbende",
+          "21 Diner"
+        ]
+      }
+    ],
+    "closest": [
+      {
+        "title": "Tijd voor een schatting",
+        "question": "Hoeveel seconden zitten er in één week?",
+        "answer": 604800,
+        "unit": "seconden",
+        "source": "7 × 24 × 60 × 60"
+      },
+      {
+        "title": "De kalender",
+        "question": "Hoeveel minuten zitten er in een niet-schrikkeljaar?",
+        "answer": 525600,
+        "unit": "minuten",
+        "source": "365 × 24 × 60"
+      },
+      {
+        "title": "De afstand",
+        "question": "Hoeveel meter is een officiële marathon?",
+        "answer": 42195,
+        "unit": "meter",
+        "source": "42,195 km"
+      },
+      {
+        "title": "De Aapjes-groepsapp",
+        "question": "Hoeveel dagen bestaat de Aapjes-groepsapp vandaag?",
+        "answer": 1626,
+        "unit": "dagen",
+        "source": "Opgericht op 20 juni 2022; berekend op de speeldatum",
+        "date_origin": "2022-06-20"
+      },
+      {
+        "title": "Alle Snapscores bij elkaar",
+        "question": "Wat is de gezamenlijke Snapscore van alle Aapjes?",
+        "answer": 2059976,
+        "unit": "punten",
+        "source": "Spelantwoord opgegeven door de host"
+      },
+      {
+        "title": "Lowlands 2026",
+        "question": "Hoeveel bezoekers waren er in 2026 op Lowlands?",
+        "answer": 60500,
+        "unit": "bezoekers",
+        "source": "Spelantwoord opgegeven door de host"
+      },
+      {
+        "title": "Een XTC-pil",
+        "question": "Hoeveel calorieën zitten er volgens ons spelantwoord in een XTC-pil?",
+        "answer": 0,
+        "unit": "calorieën",
+        "source": "Spelantwoord opgegeven door de host"
+      },
+      {
+        "title": "Hemelsbreed",
+        "question": "Hoeveel kilometer is het hemelsbreed van Maastricht naar Nigtevecht?",
+        "answer": 165,
+        "unit": "kilometer",
+        "source": "Spelantwoord opgegeven door de host"
+      }
+    ],
+    "minority": [
+      {
+        "title": "XTC vs. MDMA",
+        "question": "Welke optie kiezen volgens jou de minste spelers?",
+        "options": [
+          "XTC",
+          "MDMA"
+        ],
+        "images": [
+          "/bronmateriaal/minority/xtc-pillen.jpg",
+          "/bronmateriaal/minority/mdma-poeder.jpg"
+        ]
+      },
+      {
+        "title": "Mims vs. Fleur",
+        "question": "Welke optie kiezen volgens jou de minste spelers?",
+        "options": [
+          "Mims",
+          "Fleur"
+        ],
+        "images": [
+          "/bronmateriaal/minority/mims.jpg",
+          "/bronmateriaal/minority/fleur.jpg"
+        ]
+      },
+      {
+        "title": "Shaffy vs. Pinko",
+        "question": "Welke optie kiezen volgens jou de minste spelers?",
+        "options": [
+          "Shaffy",
+          "Pinko"
+        ],
+        "images": [
+          "/bronmateriaal/minority/shaffy-kersttrui.jpg",
+          "/bronmateriaal/minority/pinko-tong.jpg"
+        ]
+      },
+      {
+        "title": "Rob van Nood vs. Adne",
+        "question": "Welke optie kiezen volgens jou de minste spelers?",
+        "options": [
+          "Rob van Nood",
+          "Adne"
+        ],
+        "images": [
+          "/bronmateriaal/minority/rob-van-nood.jpg",
+          "/bronmateriaal/minority/adne-rugzak.jpg"
+        ]
+      },
+      {
+        "title": "Prr Prr Patapim vs. Tum Tum Tum Sahur",
+        "question": "Welke optie kiezen volgens jou de minste spelers?",
+        "options": [
+          "Prr Prr Patapim",
+          "Tum Tum Tum Sahur"
+        ],
+        "images": [
+          "/bronmateriaal/minority/prr-prr-patapim.webp",
+          "/bronmateriaal/minority/tum-tum-tum-sahur.jpg"
+        ]
+      },
+      {
+        "title": "Feyenoord vs. Ajax",
+        "question": "Welke optie kiezen volgens jou de minste spelers?",
+        "options": [
+          "Feyenoord",
+          "Ajax"
+        ],
+        "images": [
+          "/bronmateriaal/minority/feyenoord.png",
+          "/bronmateriaal/minority/ajax.png"
+        ]
+      }
+    ],
+    "geo": [
+      {
+        "title": "Koelkast op balkon",
+        "hint": "Waar gebeurde dit?",
+        "image": "",
+        "video": "/bronmateriaal/locaties/A18EB9DF-6254-46BD-B7B0-C5CC3ECF65D1.m4v",
+        "location": "Van der Pekstraat 100-1, Amsterdam",
+        "lat": 52.3898094,
+        "lng": 4.91064764,
+        "needs_pin": false,
+        "needs_match": false,
+        "edit_center_lat": null,
+        "edit_center_lng": null,
+        "personal_id": "A18EB9DF-6254-46BD-B7B0-C5CC3ECF65D1",
+        "coordinate_source": "PDOK Locatieserver, Van der Pekstraat 100-1, 1031EG Amsterdam"
+      },
+      {
+        "title": "Jongen op stoel voor tent",
+        "hint": "Waar gebeurde dit?",
+        "image": "",
+        "video": "/bronmateriaal/locaties/B0436CC1-4D12-49A3-9692-CAAD3FAECBA0.MP4",
+        "location": "Spijkweg 30, 8256 RJ Biddinghuizen",
+        "lat": 52.4401351,
+        "lng": 5.7674905,
+        "needs_pin": false,
+        "needs_match": false,
+        "edit_center_lat": null,
+        "edit_center_lng": null,
+        "personal_id": "B0436CC1-4D12-49A3-9692-CAAD3FAECBA0",
+        "coordinate_source": "https://www.coordinatenbepalen.nl/coordinates/1737513-biddinghuizen-8256rj-spijkweg-30"
+      },
+      {
+        "title": "Dansende kinderen op trap",
+        "hint": "Waar gebeurde dit?",
+        "image": "",
+        "video": "/bronmateriaal/locaties/CBFC767A-DC51-4BFA-B62F-818BB7E062D2.m4v",
+        "location": "Fazantenlaan 18, Bergen aan Zee",
+        "lat": 52.66497719,
+        "lng": 4.6371113,
+        "needs_pin": false,
+        "needs_match": false,
+        "edit_center_lat": null,
+        "edit_center_lng": null,
+        "personal_id": "CBFC767A-DC51-4BFA-B62F-818BB7E062D2",
+        "coordinate_source": "PDOK Locatieserver, Fazantenlaan 18, 1865BN Bergen aan Zee"
+      },
+      {
+        "title": "Jongen in wit shirt op bed",
+        "hint": "Waar gebeurde dit?",
+        "image": "",
+        "video": "/bronmateriaal/locaties/F98CFD67-8AEF-42DC-8918-CE0378B6F5CD.MP4",
+        "location": "Carrer de son Duran, Polígono 1, Parcela 39, 07340 Alaró, Mallorca, Spanje",
+        "lat": 0,
+        "lng": 0,
+        "needs_pin": true,
+        "needs_match": false,
+        "edit_center_lat": 39.70667,
+        "edit_center_lng": 2.79083,
+        "personal_id": "F98CFD67-8AEF-42DC-8918-CE0378B6F5CD",
+        "coordinate_source": ""
+      },
+      {
+        "title": "Caption: luister dit aub",
+        "hint": "Waar gebeurde dit?",
+        "image": "",
+        "video": "/bronmateriaal/locaties/copy_3AFFE877-F979-4E00-A95E-B1D809DB85D1.m4v",
+        "location": "Van der Pekstraat 100-1, Amsterdam",
+        "lat": 52.3898094,
+        "lng": 4.91064764,
+        "needs_pin": false,
+        "needs_match": false,
+        "edit_center_lat": null,
+        "edit_center_lng": null,
+        "personal_id": "copy_3AFFE877-F979-4E00-A95E-B1D809DB85D1",
+        "coordinate_source": "PDOK Locatieserver, Van der Pekstraat 100-1, 1031EG Amsterdam"
+      },
+      {
+        "title": "Tafeltje met scherven, video van circa 15 seconden",
+        "hint": "Waar gebeurde dit?",
+        "image": "",
+        "video": "/bronmateriaal/locaties/copy_47D513A1-88C1-42AF-BC49-26F8CDF52FA2.m4v",
+        "location": "Herenweg 144A, Wilnis",
+        "lat": 52.19724551,
+        "lng": 4.88924872,
+        "needs_pin": false,
+        "needs_match": false,
+        "edit_center_lat": null,
+        "edit_center_lng": null,
+        "personal_id": "copy_47D513A1-88C1-42AF-BC49-26F8CDF52FA2",
+        "coordinate_source": "PDOK Locatieserver, Herenweg 144A, 3648CN Wilnis"
+      },
+      {
+        "title": "Caption: Recap",
+        "hint": "Waar gebeurde dit?",
+        "image": "",
+        "video": "/bronmateriaal/locaties/copy_88162C3B-9ACB-4870-90A1-ED25C6A6C4A5.m4v",
+        "location": "Basisweg 63, Amsterdam (Lofi)",
+        "lat": 52.39125462,
+        "lng": 4.82422186,
+        "needs_pin": false,
+        "needs_match": false,
+        "edit_center_lat": null,
+        "edit_center_lng": null,
+        "personal_id": "copy_88162C3B-9ACB-4870-90A1-ED25C6A6C4A5",
+        "coordinate_source": "PDOK Locatieserver, Basisweg 63, 1043AN Amsterdam"
+      },
+      {
+        "title": "Waar is dit?",
+        "image": "/assets/geo-paris.svg",
+        "hint": "Een beroemde Europese hoofdstad",
+        "location": "Parijs, Frankrijk",
+        "lat": 48.85837,
+        "lng": 2.29448
+      },
+      {
+        "title": "Waar is dit?",
+        "image": "/assets/geo-amsterdam.svg",
+        "hint": "Een bekende stad in Nederland",
+        "location": "Amsterdam, Nederland",
+        "lat": 52.37317,
+        "lng": 4.89066
+      },
+      {
+        "title": "Waar is dit?",
+        "image": "/assets/geo-barcelona.svg",
+        "hint": "Zon, zee en Spaanse tapas",
+        "location": "Barcelona, Spanje",
+        "lat": 41.40363,
+        "lng": 2.17436
+      },
+      {
+        "title": "Waar is dit?",
+        "image": "/assets/geo-london.svg",
+        "hint": "Een oude stad aan een rivier",
+        "location": "Londen, Verenigd Koninkrijk",
+        "lat": 51.50073,
+        "lng": -0.12462
+      },
+      {
+        "title": "Waar is dit?",
+        "image": "/assets/geo-rome.svg",
+        "hint": "Ruïnes en eeuwen geschiedenis",
+        "location": "Rome, Italië",
+        "lat": 41.89021,
+        "lng": 12.49223
+      },
+      {
+        "title": "Waar is dit?",
+        "image": "/assets/geo-newyork.svg",
+        "hint": "Een stad die nooit slaapt",
+        "location": "New York, Verenigde Staten",
+        "lat": 40.68925,
+        "lng": -74.0445
+      },
+      {
+        "title": "Waar is dit?",
+        "image": "/assets/geo-tokyo.svg",
+        "hint": "Een grote stad in Oost-Azië",
+        "location": "Tokio, Japan",
+        "lat": 35.65858,
+        "lng": 139.74543
+      },
+      {
+        "title": "Waar is dit?",
+        "image": "/assets/geo-sydney.svg",
+        "hint": "Een haven aan de andere kant van de wereld",
+        "location": "Sydney, Australië",
+        "lat": -33.85678,
+        "lng": 151.2153
+      }
+    ]
+  },
+  "schedule": [
+    "auction",
+    "perfect20",
+    "auction",
+    "rebus",
+    "auction",
+    "higherlower",
+    "auction",
+    "reaction",
+    "auction",
+    "memory",
+    "auction",
+    "closest",
+    "auction",
+    "minority",
+    "auction",
+    "geo",
+    "auction",
+    "auction",
+    "rebus",
+    "auction",
+    "closest",
+    "auction",
+    "auction",
+    "auction",
+    "perfect20",
+    "auction",
+    "rebus",
+    "reaction",
+    "memory",
+    "closest"
+  ],
+  "settings": {
+    "budget": 65,
+    "points": [
+      10,
+      7,
+      5,
+      3,
+      1,
+      0
+    ],
+    "timers": {
+      "auction": 30,
+      "perfect20": 35,
+      "rebus": 40,
+      "higherlower": 20,
+      "reaction": 25,
+      "memory": 80,
+      "closest": 30,
+      "minority": 25,
+      "geo": 40
+    },
+    "series_rounds": {
+      "minority": 6,
+      "geo": 8
+    },
+    "sound": true
+  }
+}

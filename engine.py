@@ -1,0 +1,1020 @@
+"""Server-authoritative rules and persistent game state."""
+import copy
+import json
+import math
+import random
+import re
+import secrets
+import sqlite3
+import threading
+import time
+import unicodedata
+from datetime import date
+from pathlib import Path
+
+from data import CATALOG, DEFAULT_TIMERS, INSTAGRAM_ACCOUNTS, KINDS, TEST_NAMES, amsterdam_today, merge_personal_geo, schedule
+from series import GEO_TIMEOUT_KM, SERIES_KINDS, higherlower_sequence, memory_results, rank_values
+
+def now():
+    return time.time()
+
+def normalized(value):
+    plain = unicodedata.normalize("NFKD", str(value).casefold())
+    return "".join(c for c in plain if c.isalnum() and not unicodedata.combining(c))
+
+def haversine(lat1, lon1, lat2, lon2):
+    r1, r2 = math.radians(float(lat1)), math.radians(float(lat2))
+    dr = r2 - r1
+    dl = math.radians(float(lon2) - float(lon1))
+    a = math.sin(dr / 2) ** 2 + math.cos(r1) * math.cos(r2) * math.sin(dl / 2) ** 2
+    return 6371.0088 * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+def settle_auction(players, bids, loser_id):
+    """Returns a new player list; only non-losers pay their own valid bid."""
+    result = copy.deepcopy(players)
+    ids = {p["id"] for p in result}
+    if loser_id not in ids or set(bids) != ids:
+        raise ValueError("Onvolledige veiling")
+    for player in result:
+        bid = bids[player["id"]]
+        if type(bid) is not int or not 0 <= bid <= player["budget"]:
+            raise ValueError("Ongeldig bod")
+        if player["id"] == loser_id:
+            player["stats"]["auctions"] += 1
+        else:
+            player["budget"] -= bid
+            player["stats"]["spent"] += bid
+    return result
+
+def position_points(values, score_config, reverse=True):
+    """Shared ranks receive the average of occupied places."""
+    return rank_values(values, score_config, reverse)
+
+def default_state():
+    return {"room": "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(5)),
+            "players": [], "host_token": secrets.token_urlsafe(32), "catalog": copy.deepcopy(CATALOG),
+            "schedule": schedule(), "cursor": 0, "counts": {k: 0 for k in KINDS}, "current": None,
+            "history": [], "settings": {"budget": 65, "points": [10, 7, 5, 3, 1, 0],
+                                      "timers": DEFAULT_TIMERS.copy(), "series_rounds": {"geo": 8, "minority": 6},
+                                      "sound": True},
+            "awards_stage": -1, "revision": 0, "schema_version": 2}
+
+def migrate_state(state):
+    """Keep old scores/history while updating only future content and schedule."""
+    if state.get("schema_version", 1) >= 2:
+        return False
+    settings = state.setdefault("settings", {})
+    settings.setdefault("series_rounds", {"geo": 8, "minority": 6})
+    settings["series_rounds"]["minority"] = 6
+    settings.setdefault("timers", {})["perfect20"] = 35
+    settings["timers"]["memory"] = 80
+    catalog = state.setdefault("catalog", copy.deepcopy(CATALOG))
+    old_accounts = catalog.get("higherlower", [])
+    if old_accounts and "first" in old_accounts[0]:
+        # The shipped pair examples were fictional. Replace them with transcribed
+        # screenshots; retain genuinely edited pairs as additional accounts.
+        accounts = copy.deepcopy(INSTAGRAM_ACCOUNTS)
+        shipped_names = {"Sem", "Milan", "Bram", "Jurre", "Daan", "Niek", "Cas", "Timo", "Luuk"}
+        for pair in old_accounts:
+            for side in ("first", "second"):
+                person = pair.get(side, {})
+                if person.get("name") not in shipped_names and person.get("name"):
+                    if not any(a.get("name") == person["name"] for a in accounts):
+                        accounts.append({"username": "", "name": person["name"],
+                                         "followers": person.get("followers", 0), "following": 0,
+                                         "posts": 0, "photo": person.get("photo", ""), "source_image": ""})
+        catalog["higherlower"] = accounts
+    for kind, field in (("minority", "question"), ("geo", "location")):
+        existing = {item.get(field) for item in catalog.get(kind, [])}
+        for item in CATALOG[kind]:
+            if item.get(field) not in existing:
+                catalog.setdefault(kind, []).append(copy.deepcopy(item))
+    catalog["geo"] = merge_personal_geo(catalog.get("geo", []))
+    past, future = state["schedule"][:state["cursor"]], state["schedule"][state["cursor"]:]
+    seen = set()
+    new_future = []
+    for kind in future:
+        if kind in SERIES_KINDS:
+            if kind in seen:
+                continue
+            seen.add(kind)
+        new_future.append(kind)
+    state["schedule"] = past + new_future
+    for p in state.get("players", []):
+        p["stats"].setdefault("geo_total", None)
+        p["stats"].setdefault("geo_rounds", [])
+        p["stats"].setdefault("higherlower_best_streak", 0)
+    state["schema_version"] = 2
+    return True
+
+def validate_content(kind, item):
+    if kind not in KINDS or not isinstance(item, dict):
+        raise ValueError("Ongeldig speltype of content")
+    def text_field(key):
+        if not str(item.get(key, "")).strip():
+            raise ValueError(f"Vul {key} in")
+    if kind == "auction":
+        text_field("text")
+    elif kind == "rebus":
+        if not item.get("image") and not item.get("clue"):
+            raise ValueError("Rebus heeft een afbeelding of tekst nodig")
+        if not isinstance(item.get("answers"), list) or not item["answers"]:
+            raise ValueError("Vul minstens één rebusantwoord in")
+    elif kind == "higherlower":
+        if not str(item.get("name") or item.get("username") or "").strip():
+            raise ValueError("Vul een naam of Instagram-gebruikersnaam in")
+        if int(item.get("followers", -1)) < 0:
+            raise ValueError("Vul het aantal volgers in")
+    elif kind == "memory":
+        if not (item.get("items") or item.get("cards")):
+            raise ValueError("Voeg voorwerpen of afbeeldingen toe")
+    elif kind == "closest":
+        text_field("question")
+        if not math.isfinite(float(item.get("answer", float("nan")))):
+            raise ValueError("Ongeldig juiste antwoord")
+        if item.get("date_origin"):
+            try:
+                date.fromisoformat(item["date_origin"])
+            except (TypeError, ValueError):
+                raise ValueError("Gebruik JJJJ-MM-DD voor de oprichtingsdatum")
+    elif kind == "minority":
+        text_field("question")
+        if not isinstance(item.get("options"), list) or len(item["options"]) != 2 or not all(item["options"]):
+            raise ValueError("Precies twee antwoordopties nodig")
+        if "images" in item and (not isinstance(item["images"], list) or len(item["images"]) != 2):
+            raise ValueError("Voeg twee afbeeldingen toe")
+    elif kind == "geo":
+        if not item.get("image") and not item.get("video"):
+            raise ValueError("Voeg een foto of video van de locatie toe")
+        lat, lng = float(item.get("lat", 999)), float(item.get("lng", 999))
+        if not -90 <= lat <= 90 or not -180 <= lng <= 180:
+            raise ValueError("Zet de juiste pin op de kaart")
+    return item
+
+def new_player(name, budget, bot=False, claimable=False):
+    return {"id": secrets.token_hex(6), "token": secrets.token_urlsafe(24), "name": name[:30],
+            "photo": "", "instagram": {"followers": 0, "following": 0, "posts": 0},
+            "budget": budget, "score": 0, "bot": bot, "claimable": claimable,
+            "stats": {"wins": 0, "losses": 0, "auctions": 0, "spent": 0,
+                      "positions": [], "reaction_best": None, "geo_best": None, "memory_best": 0,
+                      "higherlower_correct": 0, "higherlower_best_streak": 0,
+                      "geo_total": None, "geo_rounds": []}}
+
+class Game:
+    def __init__(self, path):
+        self.lock = threading.RLock()
+        self.condition = threading.Condition(self.lock)
+        self.db = Path(path)
+        self.db.parent.mkdir(parents=True, exist_ok=True)
+        with sqlite3.connect(str(self.db)) as con:
+            con.execute("CREATE TABLE IF NOT EXISTS game (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            row = con.execute("SELECT value FROM game WHERE key='state'").fetchone()
+            self.s = json.loads(row[0]) if row else default_state()
+            if not row or migrate_state(self.s):
+                self._save()
+
+    def _save(self):
+        with self.condition:
+            self.s["revision"] += 1
+            with sqlite3.connect(str(self.db)) as con:
+                con.execute("REPLACE INTO game VALUES ('state', ?)", (json.dumps(self.s, ensure_ascii=False),))
+            self.condition.notify_all()
+
+    def is_host(self, token):
+        return bool(token) and secrets.compare_digest(token, self.s["host_token"])
+
+    def player(self, token):
+        return next((p for p in self.s["players"] if token and secrets.compare_digest(token, p["token"])), None)
+
+    def join(self, room, name, token=None):
+        with self.lock:
+            if room.upper() != self.s["room"]:
+                raise ValueError("Roomcode bestaat niet")
+            existing = self.player(token)
+            if existing:
+                return existing
+            if self.s["current"] and self.s["current"]["phase"] not in ("results", "awards"):
+                raise ValueError("Wacht tot de huidige ronde is afgelopen")
+            name = re.sub(r"\s+", " ", str(name).strip())[:30]
+            if not name:
+                raise ValueError("Vul je naam in")
+            reserved = next((p for p in self.s["players"] if p.get("claimable") and normalized(p["name"]) == normalized(name)), None)
+            if reserved:
+                reserved["token"] = secrets.token_urlsafe(24)
+                reserved["claimable"] = False
+                self._save()
+                return reserved
+            if len(self.s["players"]) >= 12:
+                raise ValueError("De kamer is vol")
+            if any(normalized(p["name"]) == normalized(name) for p in self.s["players"]):
+                raise ValueError("Deze naam is al bezet")
+            p = new_player(name, self.s["settings"]["budget"])
+            self.s["players"].append(p)
+            self._save()
+            return p
+
+    def _active_players(self):
+        return self.s["players"]
+
+    def start_round(self, kind=None, replay=False):
+        with self.lock:
+            if self.s["current"] and self.s["current"]["phase"] not in ("results", "awards"):
+                raise ValueError("Ronde is nog bezig")
+            if len(self.s["players"]) < 2:
+                raise ValueError("Minimaal twee spelers nodig")
+            if any(p.get("claimable") for p in self.s["players"]):
+                raise ValueError("Laat alle vooraf toegevoegde spelers eerst deelnemen of verwijder hun plek")
+            if replay and self.s["current"]:
+                previous = self.s["current"]
+                if {p["id"] for p in self.s["players"]} != {p["id"] for p in previous["before_players"]}:
+                    raise ValueError("Opnieuw spelen kan alleen met dezelfde spelers")
+                if self.s["history"] and self.s["history"][-1]["id"] == previous["id"]:
+                    self.s["history"].pop()
+                self.s["players"] = copy.deepcopy(previous["before_players"])
+                kind = previous["kind"]
+                series_items = copy.deepcopy(previous.get("series_items", []))
+                content = copy.deepcopy(series_items[0] if series_items else previous["content"])
+            else:
+                kind = kind or (self.s["schedule"][self.s["cursor"]] if self.s["cursor"] < len(self.s["schedule"]) else None)
+                if kind not in KINDS:
+                    raise ValueError("Geen ronde meer in het schema")
+                options = self.s["catalog"].get(kind, [])
+                if not options:
+                    raise ValueError("Voeg eerst content voor dit spel toe")
+                if kind == "higherlower":
+                    for account in options:
+                        validate_content(kind, account)
+                    series_items = higherlower_sequence(options)
+                    self.s["counts"][kind] += 1
+                elif kind in ("minority", "geo"):
+                    total = int(self.s["settings"]["series_rounds"][kind])
+                    available = ([item for item in options if not item.get("needs_pin") and not item.get("needs_match")]
+                                 if kind == "geo" else options)
+                    if len(available) < total:
+                        raise ValueError(f"Voeg minstens {total} verschillende {kind}-rondes toe")
+                    offset = self.s["counts"][kind] % len(available) if kind == "minority" else 0
+                    series_items = [copy.deepcopy(available[(offset + i) % len(available)]) for i in range(total)]
+                    for item in series_items:
+                        validate_content(kind, item)
+                    self.s["counts"][kind] += total
+                else:
+                    series_items = []
+                    content = copy.deepcopy(options[self.s["counts"][kind] % len(options)])
+                    validate_content(kind, content)
+                    self.s["counts"][kind] += 1
+                if series_items:
+                    content = copy.deepcopy(series_items[0])
+                if self.s["cursor"] < len(self.s["schedule"]) and kind == self.s["schedule"][self.s["cursor"]]:
+                    self.s["cursor"] += 1
+            if kind == "memory":
+                random.shuffle(content["items"])
+            if kind == "closest" and content.get("date_origin"):
+                content["answer"] = (amsterdam_today() - date.fromisoformat(content["date_origin"])).days
+            self.s["current"] = {"id": secrets.token_hex(6), "kind": kind, "number": len(self.s["history"]) + 1,
+                                 "content": content, "phase": "intro", "started_at": None, "ends_at": None,
+                                 "submissions": {}, "results": None, "paused_remaining": None,
+                                 "go_at": None, "tie_ids": [], "duel": {}, "reveal_at": None,
+                                 "before_players": copy.deepcopy(self.s["players"]),
+                                 "step_index": 0, "series_total": len(series_items) if series_items else 1,
+                                 "series_items": series_items, "rounds": [], "aggregate": {}, "attempts": {}}
+            if series_items:
+                for p in self.s["players"]:
+                    self.s["current"]["aggregate"][p["id"]] = (
+                        {"streak": 0, "best_streak": 0, "correct": 0, "wrong": 0, "answers": []}
+                        if kind == "higherlower" else {"points": 0, "answers": []}
+                        if kind == "minority" else {"total_km": 0.0, "distances": []})
+            self._save()
+
+    def advance(self):
+        with self.lock:
+            c = self.s["current"]
+            if not c:
+                self.start_round()
+                return
+            if c["phase"] == "intro":
+                if c["kind"] == "geo":
+                    c["phase"] = "preview"
+                    c["ends_at"] = None
+                else:
+                    c["phase"] = "countdown"
+                    c["ends_at"] = now() + 3
+            elif c["phase"] == "preview" and c["kind"] == "geo":
+                c["phase"] = "countdown"
+                c["ends_at"] = now() + 3
+            elif c["phase"] == "countdown":
+                self._activate(c)
+            elif c["phase"] == "active":
+                self._finalize(c)
+            elif c["phase"] == "subresults":
+                if c["step_index"] + 1 >= c["series_total"]:
+                    self._finish_series(c)
+                else:
+                    c["step_index"] += 1
+                    c["content"] = copy.deepcopy(c["series_items"][c["step_index"]])
+                    c["phase"] = "intro"
+                    c["started_at"] = c["ends_at"] = c["reveal_at"] = None
+                    c["submissions"] = {}
+                    c["results"] = None
+            elif c["phase"] == "tie_duel":
+                self._finish_auction(c)
+            elif c["phase"] == "results":
+                self.start_round()
+                return
+            self._save()
+
+    def _activate(self, c):
+        c["phase"] = "active"
+        # A shared lead-in lets phones start their local stopwatches together.
+        c["started_at"] = now() + (1.5 if c["kind"] == "perfect20" else 0)
+        duration = 35 if c["kind"] == "perfect20" else 80 if c["kind"] == "memory" else self.s["settings"]["timers"].get(c["kind"], 30)
+        if c["kind"] == "reaction":
+            duration = max(20, duration)
+        c["ends_at"] = c["started_at"] + duration
+        if c["kind"] == "reaction":
+            c["go_at"] = c["started_at"] + random.uniform(7, 12)
+
+    def tick(self):
+        with self.lock:
+            c = self.s["current"]
+            if not c or c["phase"] == "paused":
+                return
+            changed = False
+            if c["phase"] == "intro" and c.get("auto_intro") and now() >= c["ends_at"]:
+                c["auto_intro"] = False
+                c["phase"] = "countdown"
+                c["ends_at"] = now() + 3
+                changed = True
+            elif c["phase"] == "countdown" and now() >= c["ends_at"]:
+                self._activate(c)
+                changed = True
+            elif c["phase"] == "active":
+                if c["kind"] == "memory" and not c.get("memory_hidden") and now() >= c["started_at"] + 20:
+                    c["memory_hidden"] = True
+                    changed = True
+                # Bots make a solo test run possible without faking a human response.
+                bot_delay = 21 if c["kind"] == "perfect20" else 25 if c["kind"] == "memory" else 4
+                if c["kind"] == "reaction":
+                    bot_delay = c["go_at"] - c["started_at"] + 0.6
+                if now() >= c["started_at"] + bot_delay:
+                    for p in self.s["players"]:
+                        if p["bot"] and p["id"] not in c["submissions"]:
+                            c["submissions"][p["id"]] = self._bot_answer(c, p)
+                            changed = True
+                all_done = len(c["submissions"]) == len(self.s["players"])
+                reaction_ready = c["kind"] != "reaction" or now() >= max(c["started_at"] + 20, c["go_at"] + 3)
+                if now() >= c["ends_at"] or (all_done and reaction_ready):
+                    self._finalize(c)
+                    changed = True
+            elif c["phase"] == "tie_duel":
+                if now() >= c["ends_at"] or len(c["duel"]) == len(c["tie_ids"]):
+                    self._finish_auction(c)
+                    changed = True
+            if changed:
+                self._save()
+
+    def _bot_answer(self, c, p):
+        kind = c["kind"]
+        content = c["content"]
+        if kind == "auction":
+            return min(p["budget"], random.randint(0, 12))
+        if kind == "perfect20":
+            return round(random.uniform(18.5, 22.0), 3)
+        if kind == "rebus":
+            return {"value": content["answers"][0], "elapsed": random.uniform(4, 20)}
+        if kind == "higherlower":
+            return random.choice(["higher", "lower"])
+        if kind == "reaction":
+            return {"ms": random.randint(180, 600), "false": False}
+        if kind == "memory":
+            items = list(content.get("items", [])) + [card.get("label", "") for card in content.get("cards", [])]
+            return random.sample(items, min(len(items), random.randint(4, 10)))
+        if kind == "closest":
+            return round(float(content["answer"]) * random.uniform(.6, 1.4))
+        if kind == "minority":
+            return random.choice([0, 1])
+        if kind == "geo":
+            return {"lat": max(-85, min(85, content["lat"] + random.uniform(-8, 8))),
+                    "lng": max(-180, min(180, content["lng"] + random.uniform(-12, 12)))}
+
+    def submit(self, token, round_id, value, step=0):
+        with self.lock:
+            self.tick()
+            p = self.player(token)
+            c = self.s["current"]
+            if not p or not c or c["id"] != round_id or c["phase"] not in ("active", "tie_duel"):
+                raise ValueError("Deze inzending is niet meer geldig")
+            if int(step) != c.get("step_index", 0):
+                raise ValueError("Deze vraag is al voorbij")
+            if c["phase"] == "tie_duel":
+                if p["id"] not in c["tie_ids"] or p["id"] in c["duel"]:
+                    raise ValueError("Duel al gespeeld")
+                ms = float(value)
+                if not 0 <= ms <= 5000 or now() < c["go_at"]:
+                    raise ValueError("Wacht op groen")
+                c["duel"][p["id"]] = ms
+                if len(c["duel"]) == len(c["tie_ids"]):
+                    self._finish_auction(c)
+                self._save()
+                return
+            if p["id"] in c["submissions"]:
+                raise ValueError("Je hebt al bevestigd")
+            kind = c["kind"]
+            feedback = None
+            if kind == "auction":
+                if type(value) is not int or value < 0 or value > p["budget"]:
+                    raise ValueError("Je bod moet binnen je resterende budget vallen")
+            elif kind == "perfect20":
+                if now() < c["started_at"]:
+                    raise ValueError("Wacht tot de timer start")
+                value = round(float(value), 3)
+                if not 0 <= value <= 35:
+                    raise ValueError("Ongeldige tijd")
+            elif kind == "rebus":
+                answer = normalized(value)
+                if not answer or len(answer) > 100:
+                    raise ValueError("Ongeldig antwoord")
+                correct = answer in [normalized(a) for a in c["content"]["answers"]]
+                elapsed = round(now() - c["started_at"], 3)
+                c["attempts"].setdefault(p["id"], []).append({"value": str(value)[:100], "correct": correct,
+                                                               "elapsed": elapsed})
+                if not correct:
+                    self._save()
+                    return {"correct": False}
+                value = {"value": str(value)[:100], "elapsed": elapsed}
+                feedback = True
+            elif kind == "higherlower":
+                if value not in ("higher", "lower"):
+                    raise ValueError("Kies hoger of lager")
+                first, second = c["content"]["first"], c["content"]["second"]
+                actual = "higher" if int(second["followers"]) > int(first["followers"]) else "lower"
+                feedback = value == actual
+            elif kind == "reaction":
+                if not isinstance(value, dict):
+                    raise ValueError("Ongeldige reactietijd")
+                ms = float(value.get("ms", -1))
+                false = bool(value.get("false", False))
+                if not 0 <= ms <= 10000:
+                    raise ValueError("Ongeldige reactietijd")
+                if not false and now() < c["go_at"]:
+                    raise ValueError("Wacht op groen")
+                value = {"ms": round(ms), "false": false}
+            elif kind == "memory":
+                if now() < c["started_at"] + 20:
+                    raise ValueError("Wacht tot de voorwerpen verdwenen zijn")
+                if not isinstance(value, list) or len(value) > 40:
+                    raise ValueError("Ongeldige lijst")
+                value = [str(x)[:60] for x in value]
+            elif kind == "closest":
+                value = float(value)
+                if not math.isfinite(value) or abs(value) > 1e15:
+                    raise ValueError("Ongeldig getal")
+            elif kind == "minority":
+                if type(value) is not int or value not in (0, 1):
+                    raise ValueError("Kies een optie")
+            elif kind == "geo":
+                if not isinstance(value, dict):
+                    raise ValueError("Plaats een pin")
+                lat, lng = float(value.get("lat", 999)), float(value.get("lng", 999))
+                if not -90 <= lat <= 90 or not -180 <= lng <= 180:
+                    raise ValueError("Ongeldige locatie")
+                value = {"lat": lat, "lng": lng}
+            c["submissions"][p["id"]] = value
+            if len(c["submissions"]) == len(self.s["players"]) and (c["kind"] != "reaction" or now() >= max(c["started_at"] + 20, c["go_at"] + 3)):
+                self._finalize(c)
+            self._save()
+            return {"correct": feedback}
+
+    def _finalize(self, c):
+        if c["phase"] != "active":
+            return
+        if c["kind"] == "auction":
+            bids = c["submissions"]
+            for p in self.s["players"]:
+                bids.setdefault(p["id"], 0)
+            low = min(bids.values())
+            tied = [pid for pid, bid in bids.items() if bid == low]
+            if len(tied) > 1:
+                c["phase"] = "tie_duel"
+                c["tie_ids"] = tied
+                c["go_at"] = now() + 3
+                c["ends_at"] = c["go_at"] + 7
+                return
+            self._finish_auction(c, tied[0])
+            return
+        if c["kind"] in SERIES_KINDS:
+            self._finalize_series_step(c)
+            return
+        kind = c["kind"]
+        answers = c["submissions"]
+        content = c["content"]
+        values = {}
+        detail = {}
+        for p in self.s["players"]:
+            pid = p["id"]
+            answer = answers.get(pid)
+            if kind == "perfect20":
+                metric = abs(answer - 20) if answer is not None else None
+                detail[pid] = {"answer": answer, "deviation": metric, "timeout": answer is None}
+            elif kind == "rebus":
+                metric = answer["elapsed"] if answer else None
+                detail[pid] = {"answer": answer["value"] if answer else None, "seconds": metric,
+                               "attempts": copy.deepcopy(c.get("attempts", {}).get(pid, []))}
+            elif kind == "higherlower":
+                a, b = content["first"]["followers"], content["second"]["followers"]
+                actual = "higher" if b > a else "lower" if b < a else "equal"
+                metric = 1 if answer == actual else 0
+                detail[pid] = {"answer": answer, "correct": bool(metric)}
+                p["stats"]["higherlower_correct"] = p["stats"].get("higherlower_correct", 0) + metric
+            elif kind == "reaction":
+                metric = answer["ms"] if answer and not answer["false"] else None
+                detail[pid] = answer or {"ms": None, "false": False}
+                if metric is not None:
+                    old = p["stats"]["reaction_best"]
+                    p["stats"]["reaction_best"] = min(old, metric) if old is not None else metric
+            elif kind == "memory":
+                detail[pid] = memory_results(answer, content)
+                detail[pid]["answers"] = answer or []
+                metric = detail[pid]["count"]
+                p["stats"]["memory_best"] = max(p["stats"]["memory_best"], metric)
+            elif kind == "closest":
+                metric = abs(answer - float(content["answer"])) if answer is not None else None
+                detail[pid] = {"answer": answer, "deviation": metric}
+            elif kind == "minority":
+                counts = [list(answers.values()).count(0), list(answers.values()).count(1)]
+                minority = 0 if counts[0] < counts[1] else 1 if counts[1] < counts[0] else None
+                if not counts[0] or not counts[1]:
+                    minority = None
+                metric = 1 if minority is not None and answer == minority else 0
+                detail[pid] = {"answer": answer, "minority": minority}
+            elif kind == "geo":
+                metric = haversine(answer["lat"], answer["lng"], content["lat"], content["lng"]) if answer else None
+                detail[pid] = {"answer": answer, "km": metric}
+                if metric is not None:
+                    old = p["stats"]["geo_best"]
+                    p["stats"]["geo_best"] = min(old, metric) if old is not None else metric
+            values[pid] = metric
+        lower_best = kind in ("perfect20", "rebus", "reaction", "closest", "geo")
+        ranks = position_points(values, self.s["settings"]["points"], reverse=not lower_best)
+        if kind == "minority":
+            counts = [list(answers.values()).count(0), list(answers.values()).count(1)]
+            if not counts[0] or not counts[1] or counts[0] == counts[1]:
+                ranks = {p["id"]: {"rank": None, "points": 0} for p in self.s["players"]}
+        valid_ranks = [r["rank"] for r in ranks.values() if r["rank"] is not None]
+        last_rank = max(valid_ranks) if valid_ranks else None
+        for p in self.s["players"]:
+            r = ranks[p["id"]]
+            p["score"] = round(p["score"] + r["points"], 2)
+            if r["rank"] is not None:
+                p["stats"]["positions"].append(r["rank"])
+                if r["rank"] == 1:
+                    p["stats"]["wins"] += 1
+                if last_rank and last_rank > 1 and r["rank"] == last_rank:
+                    p["stats"]["losses"] += 1
+        c["results"] = {"detail": detail, "ranks": ranks, "values": values}
+        self._complete(c)
+
+    def _finalize_series_step(self, c):
+        kind, content, answers = c["kind"], c["content"], c["submissions"]
+        details = {}
+        result = {"step": c["step_index"] + 1, "total": c["series_total"],
+                  "content": copy.deepcopy(content), "detail": details}
+        if kind == "higherlower":
+            first, second = content["first"], content["second"]
+            actual = "higher" if int(second["followers"]) > int(first["followers"]) else "lower"
+            result["actual"] = actual
+            for p in self.s["players"]:
+                pid, choice = p["id"], answers.get(p["id"])
+                tally = c["aggregate"][pid]
+                correct = choice == actual
+                tally["streak"] = tally["streak"] + 1 if correct else 0
+                tally["best_streak"] = max(tally["best_streak"], tally["streak"])
+                tally["correct" if correct else "wrong"] += 1
+                entry = {"guess": choice, "correct": correct, "streak": tally["streak"],
+                         "best_streak": tally["best_streak"], "target": second.get("name") or second.get("username")}
+                tally["answers"].append(entry)
+                details[pid] = entry
+            result["standings"] = {pid: {"best_streak": t["best_streak"], "correct": t["correct"],
+                                         "wrong": t["wrong"]} for pid, t in c["aggregate"].items()}
+        elif kind == "minority":
+            counts = [list(answers.values()).count(0), list(answers.values()).count(1)]
+            winning = 0 if 0 < counts[0] < counts[1] else 1 if 0 < counts[1] < counts[0] else None
+            result.update({"counts": counts, "minority": winning,
+                           "groups": [[pid for pid, choice in answers.items() if choice == i] for i in (0, 1)]})
+            for p in self.s["players"]:
+                pid, choice = p["id"], answers.get(p["id"])
+                earned = int(winning is not None and choice == winning)
+                tally = c["aggregate"][pid]
+                tally["points"] += earned
+                entry = {"answer": choice, "earned": earned}
+                tally["answers"].append(entry)
+                details[pid] = entry
+            result["standings"] = {pid: t["points"] for pid, t in c["aggregate"].items()}
+        elif kind == "geo":
+            for p in self.s["players"]:
+                pid, guess = p["id"], answers.get(p["id"])
+                distance = (haversine(guess["lat"], guess["lng"], content["lat"], content["lng"])
+                            if guess else GEO_TIMEOUT_KM)
+                tally = c["aggregate"][pid]
+                tally["total_km"] = round(tally["total_km"] + distance, 6)
+                tally["distances"].append(round(distance, 6))
+                details[pid] = {"answer": guess, "km": round(distance, 6), "timeout": guess is None}
+            if c["step_index"] + 1 < c["series_total"]:
+                result["standings"] = {pid: t["total_km"] for pid, t in c["aggregate"].items()}
+        c["rounds"].append(copy.deepcopy(result))
+        c["results"] = result
+        c["phase"] = "subresults"
+        c["reveal_at"] = now()
+        c["ends_at"] = None
+
+    def _finish_series(self, c):
+        kind, tally = c["kind"], c["aggregate"]
+        if kind == "higherlower":
+            values = {pid: (t["correct"], t["best_streak"]) for pid, t in tally.items()}
+            reverse = True
+        elif kind == "minority":
+            values = {pid: t["points"] for pid, t in tally.items()}
+            reverse = True
+        else:
+            values = {pid: t["total_km"] for pid, t in tally.items()}
+            reverse = False
+        ranks = position_points(values, self.s["settings"]["points"], reverse)
+        last_rank = max((value["rank"] for value in ranks.values()), default=None)
+        for p in self.s["players"]:
+            pid, rank = p["id"], ranks[p["id"]]
+            p["score"] = round(p["score"] + rank["points"], 2)
+            p["stats"]["positions"].append(rank["rank"])
+            if rank["rank"] == 1:
+                p["stats"]["wins"] += 1
+            if last_rank and last_rank > 1 and rank["rank"] == last_rank:
+                p["stats"]["losses"] += 1
+            if kind == "higherlower":
+                p["stats"]["higherlower_correct"] = p["stats"].get("higherlower_correct", 0) + tally[pid]["correct"]
+                p["stats"]["higherlower_best_streak"] = max(p["stats"].get("higherlower_best_streak", 0), tally[pid]["best_streak"])
+            elif kind == "geo":
+                p["stats"]["geo_total"] = tally[pid]["total_km"]
+                p["stats"]["geo_rounds"] = tally[pid]["distances"][:]
+                valid = [distance for distance in tally[pid]["distances"] if distance < GEO_TIMEOUT_KM]
+                if valid:
+                    previous = p["stats"].get("geo_best")
+                    p["stats"]["geo_best"] = min(min(valid), previous) if previous is not None else min(valid)
+        c["results"] = {"detail": copy.deepcopy(tally), "ranks": ranks, "values": values,
+                        "rounds": copy.deepcopy(c["rounds"])}
+        self._complete(c)
+
+    def _finish_auction(self, c, loser_id=None):
+        if loser_id is None:
+            # Slowest valid tap loses; a missing tap loses to any valid tap.
+            slowest = max(c["duel"].get(pid, float("inf")) for pid in c["tie_ids"])
+            loser_id = random.choice([pid for pid in c["tie_ids"] if c["duel"].get(pid, float("inf")) == slowest])
+        self.s["players"] = settle_auction(self.s["players"], c["submissions"], loser_id)
+        c["results"] = {"bids": c["submissions"].copy(), "loser": loser_id, "duel": c["duel"].copy()}
+        self._complete(c)
+
+    def _complete(self, c):
+        c["phase"] = "results"
+        c["reveal_at"] = now()
+        c["ends_at"] = None
+        self.s["history"].append({"id": c["id"], "kind": c["kind"], "number": c["number"], "results": copy.deepcopy(c["results"])})
+
+    def public_state(self, token=""):
+        with self.lock:
+            self.tick()
+            host = self.is_host(token)
+            me = self.player(token)
+            c = copy.deepcopy(self.s["current"])
+            if c:
+                c.pop("before_players", None)
+                c.pop("series_items", None)
+                if c["phase"] != "results":
+                    c.pop("aggregate", None)
+                hidden = c["phase"] not in ("results", "subresults", "awards")
+                if hidden:
+                    c["results"] = None
+                    c["submissions"] = {me["id"]: c["submissions"].get(me["id"])} if me and me["id"] in c["submissions"] else {}
+                    if c["kind"] == "higherlower" and me and me["id"] in c["submissions"]:
+                        first, second = c["content"]["first"], c["content"]["second"]
+                        actual = "higher" if int(second["followers"]) > int(first["followers"]) else "lower"
+                        c["my_feedback"] = {"correct": c["submissions"][me["id"]] == actual}
+                    if c["kind"] == "perfect20" and c["submissions"]:
+                        c["submissions"] = {me["id"]: True}
+                    c["attempts"] = {me["id"]: c["attempts"].get(me["id"], [])} if me else {}
+                    c["duel"] = {me["id"]: c["duel"].get(me["id"])} if me and me["id"] in c["duel"] else {}
+                    for field in ("answer", "answers", "lat", "lng", "location", "source", "date_origin"):
+                        c["content"].pop(field, None)
+                    if c["kind"] == "geo" and me:
+                        c["content"].pop("image", None)
+                        c["content"].pop("video", None)
+                    if c["kind"] == "higherlower":
+                        c["content"]["second"].pop("followers", None)
+                        for side in ("first", "second"):
+                            c["content"][side].pop("source_image", None)
+                    if c["kind"] == "memory" and c["phase"] == "active" and now() >= c["started_at"] + 20:
+                        c["content"].pop("items", None)
+                        c["content"].pop("cards", None)
+                    elif c["kind"] == "memory" and c["phase"] != "active":
+                        c["content"].pop("items", None)
+                        c["content"].pop("cards", None)
+                c["submitted_count"] = (None if c["kind"] == "perfect20" and hidden
+                                        else len(self.s["current"]["submissions"]))
+                c["total_count"] = len(self.s["players"])
+                c["duel_count"] = len(self.s["current"]["duel"])
+                if c["phase"] in ("results", "subresults"):
+                    c["submissions"] = self.s["current"]["submissions"]
+            players = [{k: copy.deepcopy(v) for k, v in p.items() if k not in ("token", "instagram")} for p in self.s["players"]]
+            if host:
+                for public, private in zip(players, self.s["players"]):
+                    public["instagram"] = copy.deepcopy(private["instagram"])
+            output = {"room": self.s["room"], "players": players, "current": c,
+                      "server_now": now(), "revision": self.s["revision"], "cursor": self.s["cursor"],
+                      "schedule_count": len(self.s["schedule"]), "kinds": KINDS,
+                      "settings": {"sound": self.s["settings"]["sound"]},
+                      "me": me["id"] if me else None, "host": host,
+                      "awards_stage": self.s["awards_stage"]}
+            if host:
+                output["admin"] = {"catalog": copy.deepcopy(self.s["catalog"]), "schedule": self.s["schedule"][:],
+                                   "settings": copy.deepcopy(self.s["settings"]), "history": copy.deepcopy(self.s["history"])}
+            if self.s["awards_stage"] >= 0:
+                output["awards"] = self.awards()
+                output["award_steps"] = self.award_steps()
+            return output
+
+    def award_steps(self):
+        ranked = sorted(self.s["players"], key=lambda p: (-p["score"], p["name"].casefold()))
+        total = len(ranked)
+        steps = []
+        for place in (3, 2, 1):
+            if place <= total:
+                steps.append({"type": "podium", "rank": place, "player": ranked[place-1]["id"]})
+        if total >= 4:
+            for index in range(3, total-2):
+                steps.append({"type": "placement", "rank": index+1, "player": ranked[index]["id"]})
+            steps.append({"type": "last_two", "players": [ranked[-2]["id"], ranked[-1]["id"]]})
+            steps.append({"type": "placement", "rank": total-1, "player": ranked[-2]["id"]})
+            steps.append({"type": "underaap", "rank": total, "player": ranked[-1]["id"]})
+        steps.append({"type": "full"})
+        for index in range(len(self.awards())):
+            steps.append({"type": "award", "index": index})
+        return steps
+
+    def awards(self):
+        ps = self.s["players"]
+        if not ps:
+            return []
+        def winner(key, reverse=True):
+            return sorted(ps, key=lambda p: (key(p) is None,
+                          -(key(p) if key(p) is not None else 0) if reverse else (key(p) if key(p) is not None else 0)))[0]
+        rules = [
+            ("🏆", "De Opperaap", lambda p: p["score"], True, "punten"),
+            ("🐒", "De Domste Aap", lambda p: p["score"], False, "punten"),
+            ("🍌", "De Gierige Aap", lambda p: p["budget"], True, "biedpunten over"),
+            ("💸", "De Big Spender", lambda p: p["stats"]["spent"], True, "biedpunten uitgegeven"),
+            ("🤡", "De Clown", lambda p: p["stats"]["auctions"], True, "opdrachten"),
+            ("⚡", "De Snelste Aap", lambda p: p["stats"]["reaction_best"], False, "ms"),
+            ("🌍", "De Wereldreiziger", lambda p: p["stats"].get("geo_total") if p["stats"].get("geo_total") is not None else p["stats"]["geo_best"], False, "km"),
+            ("🧠", "De Professor", lambda p: p["stats"]["memory_best"], True, "voorwerpen"),
+        ]
+        return [{"emoji": emoji, "title": title, "player": winner(fn, rev)["id"],
+                 "value": fn(winner(fn, rev)), "unit": unit} for emoji, title, fn, rev, unit in rules]
+
+    def host_action(self, action, payload):
+        with self.lock:
+            c = self.s["current"]
+            if action == "start":
+                self.start_round(payload.get("kind"))
+                return
+            if action == "advance":
+                self.advance()
+                return
+            if action == "next":
+                if c and c["phase"] == "results" and self.s["cursor"] >= len(self.s["schedule"]):
+                    self.s["awards_stage"] = 0
+                    self._save()
+                    return
+                if not c or c["phase"] in ("results", "subresults"):
+                    self.advance()
+                    c = self.s["current"]
+                elif c["phase"] != "intro":
+                    raise ValueError("Wacht op de uitslag of de introductie")
+                if c["phase"] == "intro":
+                    if c["kind"] == "geo":
+                        self.advance()
+                    else:
+                        c["auto_intro"] = True
+                        c["ends_at"] = now() + 7
+                        self._save()
+                return
+            if action == "pause":
+                if not c or c["phase"] not in ("active", "countdown", "tie_duel"):
+                    raise ValueError("Geen lopende ronde")
+                c["paused_remaining"] = max(0, c["ends_at"] - now())
+                c["paused_at"] = now()
+                c["previous_phase"] = c["phase"]
+                c["phase"] = "paused"
+            elif action == "resume":
+                if not c or c["phase"] != "paused":
+                    raise ValueError("Ronde is niet gepauzeerd")
+                paused_for = now() - c.pop("paused_at")
+                c["phase"] = c.pop("previous_phase")
+                c["ends_at"] = now() + c.pop("paused_remaining")
+                if c["started_at"]:
+                    c["started_at"] += paused_for
+                if c["go_at"]:
+                    c["go_at"] += paused_for
+            elif action == "skip":
+                if c and c["phase"] not in ("results", "awards"):
+                    c["phase"] = "results"
+                    c["results"] = {"skipped": True}
+                    self.s["history"].append({"id": c["id"], "kind": c["kind"], "number": c["number"], "results": c["results"]})
+            elif action == "replay":
+                self.start_round(replay=True)
+                return
+            elif action == "settings":
+                settings = payload.get("settings", {})
+                if "budget" in settings:
+                    budget = int(settings["budget"])
+                    if not 0 <= budget <= 10000:
+                        raise ValueError("Ongeldig budget")
+                    self.s["settings"]["budget"] = budget
+                if "points" in settings:
+                    points = [float(v) for v in settings["points"]]
+                    if len(points) != 6 or any(not math.isfinite(v) or v < 0 or v > 1000 for v in points):
+                        raise ValueError("Zes geldige puntwaarden nodig")
+                    self.s["settings"]["points"] = points
+                if "timers" in settings:
+                    for kind, seconds in settings["timers"].items():
+                        if kind in KINDS and kind != "perfect20" and 5 <= int(seconds) <= 300:
+                            if kind == "reaction" and int(seconds) < 20:
+                                raise ValueError("Reaction Battle duurt minstens 20 seconden")
+                            self.s["settings"]["timers"][kind] = int(seconds)
+                self.s["settings"]["timers"]["perfect20"] = 35
+                if "series_rounds" in settings:
+                    geo_rounds = int(settings["series_rounds"].get("geo", self.s["settings"]["series_rounds"]["geo"]))
+                    if not 1 <= geo_rounds <= len(self.s["catalog"].get("geo", [])):
+                        raise ValueError("Het aantal GeoGuessr-rondes moet passen bij de beschikbare locaties")
+                    self.s["settings"]["series_rounds"]["geo"] = geo_rounds
+                    self.s["settings"]["series_rounds"]["minority"] = 6
+                if "sound" in settings:
+                    self.s["settings"]["sound"] = bool(settings["sound"])
+            elif action == "catalog":
+                kind, index, item = payload.get("kind"), payload.get("index"), payload.get("item")
+                validate_content(kind, item)
+                if index is None:
+                    self.s["catalog"][kind].append(item)
+                else:
+                    self.s["catalog"][kind][int(index)] = item
+            elif action == "delete_catalog":
+                kind, index = payload.get("kind"), int(payload.get("index", -1))
+                if kind not in KINDS or not 0 <= index < len(self.s["catalog"][kind]):
+                    raise ValueError("Content niet gevonden")
+                self.s["catalog"][kind].pop(index)
+            elif action == "schedule":
+                order = payload.get("schedule")
+                if not isinstance(order, list) or any(x not in KINDS for x in order) or len(order) > 200:
+                    raise ValueError("Ongeldig speelschema")
+                self.s["schedule"] = order
+                self.s["cursor"] = min(self.s["cursor"], len(order))
+            elif action == "player":
+                pid = payload.get("id")
+                p = next((p for p in self.s["players"] if p["id"] == pid), None)
+                if not p:
+                    raise ValueError("Speler niet gevonden")
+                if "name" in payload:
+                    p["name"] = str(payload["name"]).strip()[:30]
+                if "photo" in payload:
+                    p["photo"] = str(payload["photo"])[:300]
+                if "instagram" in payload:
+                    p["instagram"] = {k: max(0, int(payload["instagram"].get(k, 0))) for k in ("followers", "following", "posts")}
+                if "budget" in payload:
+                    if c and c["phase"] not in ("results", "awards"):
+                        raise ValueError("Wijzig budget tussen rondes")
+                    p["budget"] = max(0, min(10000, int(payload["budget"])))
+            elif action == "add_player":
+                if c and c["phase"] not in ("results", "awards"):
+                    raise ValueError("Voeg spelers tussen rondes toe")
+                if len(self.s["players"]) >= 12:
+                    raise ValueError("Maximaal 12 spelers")
+                name = str(payload.get("name", "Speler")).strip()[:30]
+                if not name or any(normalized(p["name"]) == normalized(name) for p in self.s["players"]):
+                    raise ValueError("Kies een unieke spelersnaam")
+                self.s["players"].append(new_player(name, self.s["settings"]["budget"], claimable=True))
+            elif action == "delete_player":
+                if c and c["phase"] not in ("results", "awards"):
+                    raise ValueError("Verwijder spelers tussen rondes")
+                self.s["players"] = [p for p in self.s["players"] if p["id"] != payload.get("id")]
+            elif action == "seed_bots":
+                if c and c["phase"] not in ("results", "awards"):
+                    raise ValueError("Voeg testspelers tussen rondes toe")
+                existing = {normalized(p["name"]) for p in self.s["players"]}
+                for name in TEST_NAMES:
+                    if len(self.s["players"]) >= 12:
+                        break
+                    if normalized(name) not in existing:
+                        self.s["players"].append(new_player(name, self.s["settings"]["budget"], True))
+            elif action == "assignment":
+                if not c or c["kind"] != "auction" or c["phase"] != "results":
+                    raise ValueError("Geen afgeronde veiling")
+                pid = payload.get("id")
+                if not any(p["id"] == pid for p in self.s["players"]):
+                    raise ValueError("Speler niet gevonden")
+                old = c["results"]["loser"]
+                if old != pid:
+                    old_p = next(p for p in self.s["players"] if p["id"] == old)
+                    new_p = next(p for p in self.s["players"] if p["id"] == pid)
+                    old_bid, new_bid = c["results"]["bids"][old], c["results"]["bids"][pid]
+                    if old_p["budget"] < old_bid:
+                        raise ValueError("Onvoldoende budget voor deze correctie")
+                    old_p["budget"] -= old_bid
+                    old_p["stats"]["spent"] += old_bid
+                    new_p["budget"] += new_bid
+                    new_p["stats"]["spent"] -= new_bid
+                    old_p["stats"]["auctions"] -= 1
+                    new_p["stats"]["auctions"] += 1
+                    c["results"]["loser"] = pid
+                    if self.s["history"] and self.s["history"][-1]["id"] == c["id"]:
+                        self.s["history"][-1]["results"]["loser"] = pid
+            elif action == "change_task":
+                if not c or c["kind"] != "auction" or c["phase"] != "results":
+                    raise ValueError("Geen afgeronde veiling")
+                task = str(payload.get("text", "")).strip()[:500]
+                if not task:
+                    raise ValueError("Vul een opdracht in")
+                c["content"]["text"] = task
+                c["content"]["alternative"] = str(payload.get("alternative", ""))[:500]
+            elif action == "correct_score":
+                p = next((p for p in self.s["players"] if p["id"] == payload.get("id")), None)
+                if not p:
+                    raise ValueError("Speler niet gevonden")
+                score = float(payload.get("score", 0))
+                if not math.isfinite(score) or score < 0 or score > 1e6:
+                    raise ValueError("Ongeldige score")
+                p["score"] = round(score, 2)
+            elif action == "awards":
+                self.s["awards_stage"] = min(len(self.award_steps())-1, self.s["awards_stage"] + 1)
+            elif action == "awards_reset":
+                self.s["awards_stage"] = -1
+            elif action == "new_session":
+                old_catalog, old_settings, old_schedule, old_token = self.s["catalog"], self.s["settings"], self.s["schedule"], self.s["host_token"]
+                self.s = default_state()
+                seen = set()
+                normalized_schedule = []
+                for kind in old_schedule:
+                    if kind in SERIES_KINDS:
+                        if kind in seen:
+                            continue
+                        seen.add(kind)
+                    normalized_schedule.append(kind)
+                self.s["catalog"], self.s["settings"], self.s["schedule"] = old_catalog, old_settings, normalized_schedule
+                self.s["host_token"] = old_token
+            elif action == "import":
+                data = payload.get("data", {})
+                if not isinstance(data, dict):
+                    raise ValueError("Ongeldig importbestand")
+                if "players" in data:
+                    if c and c["phase"] not in ("results", "awards"):
+                        raise ValueError("Importeer spelers tussen rondes")
+                    roster = data["players"]
+                    if not isinstance(roster, list) or len(roster) > 12:
+                        raise ValueError("Importeer maximaal twaalf spelers")
+                    for person in roster:
+                        if not isinstance(person, dict) or not str(person.get("name", "")).strip():
+                            raise ValueError("Iedere speler heeft een naam nodig")
+                for kind, items in data.get("catalog", {}).items():
+                    if kind in KINDS and isinstance(items, list):
+                        for item in items[:100]:
+                            validate_content(kind, item)
+                for kind, items in data.get("catalog", {}).items():
+                    if kind in KINDS and isinstance(items, list):
+                        self.s["catalog"][kind] = items[:100]
+                if isinstance(data.get("schedule"), list):
+                    self.s["schedule"] = [k for k in data["schedule"] if k in KINDS][:200]
+                if isinstance(data.get("players"), list):
+                    for person in data["players"]:
+                        name = str(person["name"]).strip()[:30]
+                        existing = next((p for p in self.s["players"] if normalized(p["name"]) == normalized(name)), None)
+                        if not existing:
+                            if len(self.s["players"]) >= 12:
+                                raise ValueError("Maximaal twaalf spelers")
+                            existing = new_player(name, self.s["settings"]["budget"], claimable=True)
+                            self.s["players"].append(existing)
+                        existing["photo"] = str(person.get("photo", ""))[:300]
+                        source = person.get("instagram", {})
+                        existing["instagram"] = {key: max(0, int(source.get(key, 0))) for key in ("followers", "following", "posts")}
+                if isinstance(data.get("settings"), dict):
+                    incoming = data["settings"]
+                    if "budget" in incoming and 0 <= int(incoming["budget"]) <= 10000:
+                        self.s["settings"]["budget"] = int(incoming["budget"])
+                    if isinstance(incoming.get("points"), list) and len(incoming["points"]) == 6:
+                        points = [float(x) for x in incoming["points"]]
+                        if all(math.isfinite(x) and 0 <= x <= 1000 for x in points):
+                            self.s["settings"]["points"] = points
+                    if isinstance(incoming.get("timers"), dict):
+                        self.s["settings"]["timers"].update({k: max(20, int(v)) if k == "reaction" else int(v) for k, v in incoming["timers"].items() if k in KINDS and k != "perfect20" and 5 <= int(v) <= 300})
+                    self.s["settings"]["timers"]["perfect20"] = 35
+                    self.s["settings"]["timers"]["memory"] = 80
+                    if isinstance(incoming.get("series_rounds"), dict):
+                        geo_count = int(incoming["series_rounds"].get("geo", 8))
+                        if 1 <= geo_count <= len(self.s["catalog"]["geo"]):
+                            self.s["settings"]["series_rounds"]["geo"] = geo_count
+            else:
+                raise ValueError("Onbekende actie")
+            self._save()

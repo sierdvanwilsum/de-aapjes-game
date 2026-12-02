@@ -1,0 +1,364 @@
+/* Multi-question game presentation layered onto the existing Christmas UI. */
+fieldDefs.higherlower = [
+  ['username','Instagram-gebruikersnaam'],['name','Weergavenaam (leeg als onbekend)'],
+  ['followers','Volgers','number'],['following','Volgend','number'],['posts','Berichten','number'],
+  ['photo','Uitgesneden profielfoto','image'],['source_image','Origineel screenshot (alleen host)','source']
+];
+fieldDefs.geo = [
+  ['title','Titel'],['hint','Hint'],['image','Locatiefoto','image'],['video','Locatievideo','video'],
+  ['location','Locatienaam'],['lat','Breedtegraad','number'],['lng','Lengtegraad','number']
+];
+rules.perfect20 = 'Stop de verborgen klok zo dicht mogelijk bij 20 seconden. Er verschijnt geen lopende tijd. Na 35 seconden volgt een time-out.';
+rules.higherlower = 'Vergelijk het nieuwe account met het bekende account. Een goed antwoord telt mee voor je totaalscore. Een fout antwoord verbreekt je streak, maar je gaat door naar de volgende vraag. De meeste goede antwoorden winnen; bij een gelijk aantal beslist de hoogste streak.';
+rules.minority = 'Zes keuzes vormen samen één spel. Per vraag krijgt alleen de minderheid één punt. Na iedere vraag zie je de groepen; na zes vragen volgt één eindklassement.';
+function minorityPair(content,interactive=false) {
+  const cards=[0,1].map(index=>{const label=esc(content.options[index]),picture=content.images?.[index];const inner=`${picture?`<img src="${esc(picture)}" alt="${label}">`:'<div class="minority-image-fallback">🎭</div>'}<strong>${label}</strong>`;return interactive?`<button class="minority-option" data-choice="${index}" aria-label="Kies ${label}">${inner}</button>`:`<div class="minority-option">${inner}</div>`;});
+  return `<div class="minority-pair">${cards[0]}<div class="minority-vs">VS</div>${cards[1]}</div>`;
+}
+const previousIntro = window.renderIntro;
+window.renderIntro = function(c) {
+  if(c.kind==='minority') return `${roundHead(c)}<section class="card wine center"><div class="eyebrow">De kleinste groep wint</div><p class="prompt small-prompt">${esc(c.content.question)}</p>${minorityPair(c.content)}<div class="instruction">${esc(rules.minority)}</div></section>`;
+  return previousIntro(c);
+};
+rules.geo = 'Bekijk eerst samen het beeld op de tv. Pas als de host de gokfase start, verschijnt de kaart op je telefoon en begint de timer. Acht locaties vormen samen één spel; de totale afstand telt.';
+
+const previousRoundHead = window.roundHead;
+window.roundHead = function(c) {
+  const step = c.series_total > 1 ? `<span class="series-step">${c.kind==='geo'?'LOCATIE':'VRAAG'} ${c.step_index+1} VAN ${c.series_total}</span>` : '';
+  return previousRoundHead(c).replace(/<\/div>$/, `${step}</div>`);
+};
+
+const previousCountdown = window.renderCountdown;
+window.renderCountdown = function(c) {
+  if(c.kind==='minority') return `${roundHead(c)}<section class="card wine center"><div class="eyebrow">Maak je klaar</div><div class="countdown" data-countdown>${remaining(c)}</div>${minorityPair(c.content)}</section>`;
+  if(c.kind !== 'perfect20') return previousCountdown(c);
+  return `${roundHead(c)}<section class="card wine center blind-timer-intro"><div class="eyebrow">Maak je klaar</div><div class="blind-pulse" aria-hidden="true"><i></i><i></i><i></i></div><p>De verborgen klok begint zo. Druk op STOP wanneer jij denkt dat 20 seconden voorbij zijn.</p></section>`;
+};
+
+const previousWaiting = window.waiting;
+window.waiting = function(c) {
+  if(c.kind==='memory') return `<div class="card center"><div class="game-emoji">🧠</div><h2 class="section-title">Antwoorden bevestigd!</h2><p>Wacht op de uitslag.</p>${memoryMeta(c)}</div>`;
+  if(c.kind==='reaction') {
+    const falseStart=c.submissions?.[state.me]?.false;
+    return `<div class="card center reaction-wait ${falseStart?'false-start':'valid-start'}"><h2 class="section-title">${falseStart?'Valse start!':'Reactie vastgelegd!'}</h2><p>${falseStart?'Je drukte vóór het scherm groen werd.':'Het scherm blijft groen terwijl de ronde wordt afgerond.'}</p></div>`;
+  }
+  if(c.kind !== 'perfect20') {
+    const feedback=lastAnswerFeedback?.key===c.id+':'+(c.step_index||0)?lastAnswerFeedback:c.my_feedback?{good:c.my_feedback.correct}:null;
+    return (feedback&&['higherlower','rebus'].includes(c.kind)?feedbackBanner(feedback.good,feedback.good?'Goed geraden!':'Fout geraden',feedback.good?'Je antwoord staat vast.':'Je volgende vraag blijft gewoon beschikbaar.'): '')+previousWaiting(c);
+  }
+  return `<div class="card center blind-wait"><div class="game-emoji">🙈</div><h2 class="section-title">Jouw tijd staat vast</h2><p>De klok blijft geheim tot iedereen klaar is of de ronde afloopt.</p></div>`;
+};
+
+function feedbackBanner(good,title,detail='') {
+  return `<div class="feedback-card ${good===true?'feedback-good':good===false?'feedback-wrong':'feedback-neutral'}" role="status"><strong>${good===true?'✅ ':good===false?'❌ ':'📌 '}${esc(title)}</strong>${detail?`<span>${esc(detail)}</span>`:''}</div>`;
+}
+function personalOutcome(c,me) {
+  const r=c.results, d=r?.detail?.[me.id];
+  if(!r||r.skipped) return '';
+  if(c.kind==='auction') return feedbackBanner(null,r.loser===me.id?'Jij voert de opdracht uit':'Je bod is betaald',`Jouw bod: ${r.bids[me.id]??0} biedpunten.`);
+  if(!d) return '';
+  if(c.phase==='subresults') {
+    if(c.kind==='higherlower') return d.guess==null?feedbackBanner(null,'Geen antwoord gegeven','Je doet mee aan de volgende vraag.'):feedbackBanner(d.correct,d.correct?'Goed geraden!':'Fout geraden',d.correct?'Je antwoord telt mee.':'Je doet mee aan de volgende vraag.');
+    if(c.kind==='minority') return r.minority==null?feedbackBanner(null,'Geen minderheid','Deze vraag krijgt niemand een punt.'):feedbackBanner(Boolean(d.earned),d.earned?'Goed voorspeld!':'Fout voorspeld',d.earned?'Je verdient één punt.':'Je zat bij de meerderheid.');
+    if(c.kind==='geo') return feedbackBanner(null,'Jouw afstand: '+distance(d.km),d.timeout?'Geen pin geplaatst binnen de tijd.':'Bekijk je pin en alle afstanden op de kaart.');
+  }
+  if(c.kind==='rebus') return feedbackBanner(Boolean(d.answer),d.answer?'Goed opgelost!':'Niet opgelost',d.answer?`${d.attempts.length} poging${d.attempts.length===1?'':'en'}.`:'Bekijk je pogingen hieronder.');
+  if(c.kind==='memory') return feedbackBanner(null,`${d.count} van ${d.total||19} woorden goed`,'Hieronder zie je per antwoord wat goed en fout was.');
+  if(c.kind==='reaction') return feedbackBanner(d.false?false:d.ms!=null,d.false?'Fout: valse start':d.ms==null?'Geen reactie':'Geldige reactie',d.ms==null?'':`${d.ms} milliseconden.`);
+  if(c.kind==='closest') return feedbackBanner(d.deviation===0?true:null,d.deviation===0?'Precies goed!':'Jouw schatting',d.deviation==null?'Geen antwoord gegeven.':`Afwijking: ${Number(d.deviation).toLocaleString('nl-NL')}.`);
+  if(c.kind==='perfect20') return feedbackBanner(null,d.timeout?'Time-out':'Jouw stoptijd',d.timeout?'Je stopte niet binnen 35 seconden.':`${seconds(d.answer)} · afwijking ${seconds(d.deviation)}.`);
+  if(c.kind==='higherlower') return typeof d.correct==='boolean'?feedbackBanner(d.correct,d.correct?'Goed geraden!':'Fout geraden'):feedbackBanner(null,`${d.correct} goed · ${d.wrong} fout`,'Dit is de uitslag van de hele Instagramronde.');
+  if(c.kind==='minority') return d.points==null?feedbackBanner(null,'Dilemma afgerond'):feedbackBanner(null,`${d.points} punt${d.points===1?'':'en'}`,'Dit is de uitslag van alle dilemma’s.');
+  if(c.kind==='geo') return feedbackBanner(null,'Totale afstand: '+distance(d.total_km??d.km),'Dit is de uitslag van alle locaties.');
+  return '';
+}
+
+function accountName(account) { return account.name || account.username || 'Onbekend account'; }
+function accountCard(account, visible) {
+  return `<div class="versus-card instagram-card"><div class="eyebrow">${visible?'Bekend aantal':'Dit aantal raad je'}</div>${avatar({name:accountName(account),photo:account.photo||''})}<h3>${esc(accountName(account))}</h3><span class="muted">@${esc(account.username||'onbekend')}</span><div class="versus-number">${visible?Number(account.followers).toLocaleString('nl-NL'):'???'}</div><small>volgers</small></div>`;
+}
+window.renderVersus = function(content, reveal) {
+  return `<div class="versus">${accountCard(content.first,true)}<div class="versus-mid">VS</div>${accountCard(content.second,reveal)}</div>`;
+};
+function geoMedia(content, mode='play') {
+  const videoName=(content.video||'').match(/^\/bronmateriaal\/locaties\/([^/?]+)\.(?:mp4|m4v)(?:\?.*)?$/i);
+  const uploadedName=(content.video||'').match(/^\/uploads\/([^/?]+)\.mp4(?:\?.*)?$/i);
+  const audioUrl=content.audio||(videoName?`/bronmateriaal/locaties/audio/${videoName[1]}.m4a`:uploadedName?`/uploads/audio/${uploadedName[1]}.m4a`:null);
+  if(content.video) return mode==='preview'
+    ? `<video class="game-photo game-video geo-preview-video" data-geo-video src="${esc(content.video)}" ${content.image?`poster="${esc(content.image)}"`:''} preload="metadata" muted playsinline aria-label="Locatievideo voor iedereen op de tv"></video>${audioUrl?`<audio data-geo-audio src="${esc(audioUrl)}" preload="metadata"></audio>`:''}`
+    : `<video class="game-photo game-video" src="${esc(content.video)}" muted playsinline aria-label="Locatievideo"></video>`;
+  if(content.image) return `<img class="game-photo" src="${esc(content.image)}" alt="Mysterieus locatiebeeld">`;
+  return `<div class="photo-placeholder">📍🌍</div>`;
+}
+function renderGeoPreview(c, tv) {
+  if(!tv) return `${roundHead(c)}<section class="card wine center geo-phone-preview"><div class="game-emoji">📺</div><h2 class="section-title">Kijk naar het tv-scherm</h2><p>Bekijk de locatie eerst samen. De kaart opent pas wanneer de host de gokfase start.</p><p class="muted">De timer loopt nog niet.</p></section>`;
+  return `${roundHead(c)}<section class="card wine center geo-tv-preview"><div class="eyebrow">Eerst samen kijken · locatie ${c.step_index+1} van ${c.series_total}</div><h2 class="section-title">Waar zijn de Aapjes?</h2>${geoMedia(c.content,'preview')}${c.content.video?'<div class="geo-media-controls"><button class="btn geo-sound-button" data-action="play-geo-video">▶ Speel met geluid</button><button class="btn secondary" data-action="pause-geo-video">⏸ Pauze</button><button class="btn secondary" data-action="restart-geo-video">↻ Opnieuw</button><label class="geo-volume">🔊 Volume <input id="geo-volume" type="range" min="0" max="100" value="100" aria-label="Videogeluid"></label><span id="geo-playback-status" role="status">Geluid staat klaar</span></div>':''}<p class="muted">Bekijk samen de video. Daarna start de host de gokfase op de telefoons; de timer loopt nu nog niet.</p></section>`;
+}
+function liveMeta(c, showCount=true) {
+  return `<div class="meta-row"><span class="timer" data-timer>${remaining(c)}s</span>${showCount?`<span class="pill">${c.submitted_count}/${c.total_count} klaar</span>`:''}</div>`;
+}
+function memoryTiming(c, at=Date.now()/1000+serverOffset) {
+  const viewing=at<c.started_at+20;
+  return {viewing, seconds:Math.max(0,Math.ceil((viewing?c.started_at+20:c.ends_at)-at))};
+}
+function memoryMeta(c) {
+  const phase=memoryTiming(c);
+  return `<div class="meta-row memory-meta"><span class="pill" data-memory-label>${phase.viewing?'Woorden verdwijnen over':'Tijd om in te vullen'}</span><span class="timer" data-memory-timer>${phase.seconds}s</span><span class="pill">${c.submitted_count}/${c.total_count} klaar</span></div>`;
+}
+
+const previousRenderActive = window.renderActive;
+window.renderActive = function(c, me) {
+  if(c.phase==='tie_duel') return previousRenderActive(c, me);
+  const answered=Object.prototype.hasOwnProperty.call(c.submissions,me.id);
+  if(answered) return `${roundHead(c)}${waiting(c)}`;
+  if(c.kind==='perfect20') return `${roundHead(c)}<section class="card center blind-timer"><div class="eyebrow">Vertrouw op je gevoel</div><div class="blind-orbit" aria-hidden="true">⏱️</div><button class="stop-button" data-action="stop20">STOP</button><p class="muted">De tijd wordt pas na afloop onthuld.</p></section>`;
+  if(c.kind==='memory') return `${roundHead(c)}${memoryMeta(c)}<section class="card"><div id="memory-items" class="memory-grid">${memoryCards(c.content)}</div><div id="memory-answer" class="hidden"><textarea id="memory-text" placeholder="Vul hier je antwoorden in..." aria-label="Jouw herinnerde woorden">${esc(answer)}</textarea><button class="btn full" data-action="submit-memory" style="margin-top:12px">Bevestig antwoorden</button></div></section>`;
+  if(c.kind==='minority') return `${roundHead(c)}${liveMeta(c)}<section class="card wine center"><p class="prompt small-prompt">${esc(c.content.question)}</p>${minorityPair(c.content,true)}<p class="muted">Tik op jouw keuze. Niemand ziet je antwoord vóór de onthulling.</p></section>`;
+  if(c.kind==='higherlower') {const first=esc(accountName(c.content.first)),second=esc(accountName(c.content.second));return `${roundHead(c)}${liveMeta(c)}<section class="card wine"><p class="center prompt small-prompt">Heeft <strong>${second}</strong> meer of minder volgers dan <strong>${first}</strong>?</p>${renderVersus(c.content,false)}<div class="choice-grid"><button class="choice" data-choice="higher">📈 ${second} heeft MEER dan ${first}</button><button class="choice" data-choice="lower">📉 ${second} heeft MINDER dan ${first}</button></div><p class="center muted">Ook na een fout antwoord speel je de volgende vraag mee.</p></section>`;}
+  if(c.kind==='geo') return `${roundHead(c)}${liveMeta(c)}<section class="card"><p class="center prompt small-prompt">Waar was dit?</p><div id="geo-map" class="geo-map" data-map="play"></div><p id="pin-label" class="muted center">Tik op de kaart om je pin te plaatsen.</p><button class="btn full" data-action="submit-geo">Bevestig locatie</button></section>`;
+  const base=previousRenderActive(c,me);
+  if(c.kind==='rebus'&&lastAnswerFeedback?.key===c.id+':'+(c.step_index||0)&&lastAnswerFeedback.good===false) return feedbackBanner(false,'Fout antwoord','Probeer het opnieuw.')+base;
+  return base;
+};
+
+const previousTVActive = window.renderTVActive;
+window.renderTVActive = function(c) {
+  if(c.kind==='minority') return `${roundHead(c)}${liveMeta(c)}<section class="card wine center"><p class="prompt small-prompt">${esc(c.content.question)}</p>${minorityPair(c.content)}<p class="muted">Kies op je telefoon welke optie de kleinste groep krijgt.</p></section>`;
+  if(c.kind==='higherlower') {const first=esc(accountName(c.content.first)),second=esc(accountName(c.content.second));return `${roundHead(c)}${liveMeta(c)}<section class="card wine center"><p class="prompt small-prompt">Heeft <strong>${second}</strong> meer of minder volgers dan <strong>${first}</strong>?</p>${renderVersus(c.content,false)}<p class="muted">Kies MEER of MINDER op je eigen spelerpagina.</p></section>`;}
+  if(c.kind==='perfect20'&&c.phase==='active') return `${roundHead(c)}<section class="card wine center blind-tv"><div class="blind-orbit" aria-hidden="true">⏱️</div><p class="prompt small-prompt">Iedereen volgt zijn eigen verborgen klok.</p><p class="muted">De tijden blijven geheim tot de onthulling.</p></section>`;
+  if(c.kind==='reaction') return `${roundHead(c)}<section class="card wine center">${liveMeta(c)}<div class="big-tap reaction-tv">WACHT OP GROEN</div><p class="muted">Wacht op groen en tik dan zo snel mogelijk op je telefoon.</p></section>`;
+  if(c.kind==='memory') return `${roundHead(c)}${memoryMeta(c)}<section class="card wine"><div id="memory-items" class="memory-grid">${memoryCards(c.content)}</div><div id="memory-answer" class="hidden center"><h2 class="section-title">Woorden verdwenen!</h2><p>Vul nu zoveel mogelijk woorden in op je telefoon.</p></div></section>`;
+  if(c.kind==='geo'&&c.phase==='active') return `${roundHead(c)}${liveMeta(c)}<section class="card wine center"><div class="game-emoji">📍</div><p class="prompt small-prompt">De gokfase is begonnen</p><p class="muted">Plaats je pin op je eigen telefoon.</p></section>`;
+  return previousTVActive(c);
+};
+
+function seconds(value) { return value==null?'Time-out':Number(value).toFixed(3).replace('.',',')+' sec'; }
+function distance(value) { return value==null?'—':value<1?(value*1000).toFixed(0)+' m':Number(value).toFixed(2).replace('.',',')+' km'; }
+function sortedByRanks(ranks) { return [...state.players].sort((a,b)=>(ranks[a.id]?.rank||999)-(ranks[b.id]?.rank||999)); }
+function playerLine(p, main, sub='', rank='', extra='') {
+  return `<div class="series-player-line ${extra}"><span class="rank">${rank||'•'}</span>${avatar(p,'small')}<b>${esc(p.name)}</b><span>${main}</span><small>${sub}</small></div>`;
+}
+function correctBadge(answer) {
+  if(answer.duplicate) return `<span class="answer-badge duplicate">${esc(answer.value)} · dubbel</span>`;
+  return `<span class="answer-badge ${answer.correct?'correct':'wrong'}">${esc(answer.value)} · ${answer.correct?'goed ✓':'fout ✗'}</span>`;
+}
+
+function renderSeriesSubresults(c) {
+  const r=c.results, step=c.step_index+1, last=step===c.series_total;
+  let body='';
+  if(c.kind==='higherlower') {
+    const standings=Object.entries(r.standings).sort((a,b)=>b[1].correct-a[1].correct||b[1].best_streak-a[1].best_streak);
+    const groups=[['✅ GOED',state.players.filter(p=>r.detail[p.id]?.guess!=null&&r.detail[p.id].correct),'hl-good'],['❌ FOUT',state.players.filter(p=>r.detail[p.id]?.guess!=null&&!r.detail[p.id].correct),'hl-wrong'],['⏳ GEEN ANTWOORD',state.players.filter(p=>r.detail[p.id]?.guess==null),'hl-missing']].filter(([,people])=>people.length);
+    const verdict=`<div class="hl-verdict-grid">${groups.map(([label,people,cls])=>`<div class="card ${cls}"><h2>${label}</h2><div class="hl-verdict-people">${people.map(p=>`<span>${avatar(p,'small')}<b>${esc(p.name)}</b></span>`).join('')}</div></div>`).join('')}</div>`;
+    body=`${verdict}<div class="card wine center"><div class="eyebrow">Het antwoord</div>${renderVersus(c.content,true)}<p class="gold">Verschil: ${Number(c.content.difficulty_gap).toLocaleString('nl-NL')} volgers</p>${c.content.second.source_image?`<details class="source-detail"><summary>Bekijk het originele screenshot na de onthulling</summary><img src="${esc(c.content.second.source_image)}" alt="Instagram-screenshot van ${esc(accountName(c.content.second))}"></details>`:''}</div><h2 class="section-title center">Tussenstand na vraag ${step}</h2><div class="result-list">${standings.map(([id,t],i)=>playerLine(playerOf(id),`✅ ${t.correct} goed`,`❌ ${t.wrong} fout · 🔥 ${t.best_streak} hoogste streak · deze vraag: ${r.detail[id].guess?esc(r.detail[id].guess):'geen antwoord'} · ${r.detail[id].guess==null?'GEEN ANTWOORD':r.detail[id].correct?'GOED ✓':'FOUT ✗'}`,`#${i+1}`)).join('')}</div>`;
+  } else if(c.kind==='minority') {
+    body=`<p class="prompt small-prompt">${esc(c.content.question)}</p>${minorityPair(c.content)}<div class="grid">${[0,1].map(index=>`<div class="card span-6 center ${r.minority===index?'minority-winner':''}"><div class="big-number">${r.counts[index]}</div><h3>${esc(c.content.options[index])}</h3><div class="lobby-people">${r.groups[index].map(id=>`<div class="player-bubble">${avatar(playerOf(id),'small')}<b>${esc(nameOf(id))}</b></div>`).join('')}</div></div>`).join('')}</div><p class="center gold">${r.minority==null?'Geen minderheid: niemand krijgt een punt.':'De minderheid krijgt één punt.'}</p><div class="result-list">${Object.entries(r.standings).sort((a,b)=>b[1]-a[1]).map(([id,total],i)=>playerLine(playerOf(id),`${total} punt${total===1?'':'en'}`,`Deze vraag: +${r.detail[id].earned} · ${r.minority==null?'geen winnaar':r.detail[id].earned?'GOED ✓':'FOUT ✗'}`,`#${i+1}`)).join('')}</div>`;
+  } else {
+    const ordered=[...state.players].sort((a,b)=>r.detail[a.id].km-r.detail[b.id].km);
+    body=`<div class="card wine center"><div class="eyebrow">De werkelijke locatie</div><h2 class="section-title">${esc(c.content.location)}</h2><div id="geo-map" class="geo-map" data-map="results"></div><p class="muted">Geen pin binnen de tijd = ${distance(20040)} strafafstand.</p></div><div class="geo-round-highlights"><div class="card geo-round-best"><div class="eyebrow">🏆 Dichtstbij deze locatie</div>${avatar(ordered[0],'small')}<h3>${esc(ordered[0].name)}</h3><b>${distance(r.detail[ordered[0].id].km)}</b></div><div class="card geo-round-worst"><div class="eyebrow">🍌 Verst weg deze locatie</div>${avatar(ordered[ordered.length-1],'small')}<h3>${esc(ordered[ordered.length-1].name)}</h3><b>${distance(r.detail[ordered[ordered.length-1].id].km)}</b></div></div><h2 class="section-title center">Alle afstanden · locatie ${step}</h2><div class="result-list">${ordered.map((p,i)=>playerLine(p,`📍 ${distance(r.detail[p.id].km)}`,r.detail[p.id].timeout?'Geen pin geplaatst':'Pin zichtbaar op de kaart',`#${i+1}`)).join('')}</div>${r.standings?`<div class="card center"><h2 class="section-title">Tussenstand totale afstand</h2><div class="result-list">${Object.entries(r.standings).sort((a,b)=>a[1]-b[1]).map(([id,total],i)=>playerLine(playerOf(id),distance(total),'cumulatief',`#${i+1}`)).join('')}</div></div>`:`<div class="card wine center"><h2 class="section-title">De finale nadert</h2><p>Alle pins en afstanden zijn onthuld. De host onthult nu pas het eindklassement.</p></div>`}`;
+  }
+  return `${roundHead(c)}<div class="eyebrow center">Onthulling ${step} van ${c.series_total}</div>${body}<p class="center muted">${last?'De host onthult het eindklassement.':'De host start de volgende vraag wanneer iedereen klaar is.'}</p>`;
+}
+
+function renderSeriesFinal(c) {
+  const r=c.results, ranked=sortedByRanks(r.ranks);
+  if(c.kind==='higherlower') return `${roundHead(c)}<section class="hero"><div class="eyebrow">Eén eindklassement · ${c.series_total} vragen</div><h2 class="game-title">📸 ${esc(ranked[0]?.name||'')}</h2><p>Meeste goede antwoorden: ${r.detail[ranked[0]?.id]?.correct||0}</p></section><div class="result-list">${ranked.map(p=>{const t=r.detail[p.id];return `<div class="card streak-result">${playerLine(p,`✅ ${t.correct} goed`,`❌ ${t.wrong} fout · 🔥 ${t.best_streak} hoogste streak · +${r.ranks[p.id].points} competitiepunten`,`#${r.ranks[p.id].rank}`)}<div class="answer-badges">${t.answers.map((a,i)=>`<span class="answer-badge ${a.correct?'correct':'wrong'}">${i+1}. ${a.guess?esc(a.guess):'geen antwoord'} · ${a.correct?'goed ✓':'fout ✗'}</span>`).join('')}</div></div>`;}).join('')}</div>`;
+  if(c.kind==='minority') return `${roundHead(c)}<section class="hero"><div class="eyebrow">Eén eindklassement · zes keuzes</div><h2 class="game-title">🎭 De minderheid wint</h2></section><div class="result-list">${ranked.map(p=>{const t=r.detail[p.id];return `<div class="card streak-result">${playerLine(p,`${t.points} spelpunten`,`+${r.ranks[p.id].points} competitiepunten`,`#${r.ranks[p.id].rank}`)}<div class="answer-badges">${t.answers.map((a,i)=>`<span class="answer-badge ${a.earned?'correct':'wrong'}">${i+1}. ${a.answer==null?'geen keuze':esc(r.rounds[i].content.options[a.answer])} · +${a.earned}</span>`).join('')}</div></div>`;}).join('')}</div>`;
+  const headers=r.rounds.map((_,i)=>`<th>Locatie ${i+1}</th>`).join('');
+  const rows=ranked.map(p=>{const t=r.detail[p.id];return `<tr><td><span class="rank">#${r.ranks[p.id].rank}</span> ${avatar(p,'small')} <b>${esc(p.name)}</b></td>${t.distances.map(v=>`<td>${distance(v)}</td>`).join('')}<td class="gold"><b>${distance(t.total_km)}</b></td><td>+${r.ranks[p.id].points}</td></tr>`;}).join('');
+  return `${roundHead(c)}<section class="hero"><div class="eyebrow">Na ${c.series_total} locaties</div><h2 class="game-title">🌍 De wereldreiziger</h2><p>${esc(ranked[0]?.name||'')} zat cumulatief het dichtstbij.</p></section><div class="card"><div class="table-scroll"><table class="score-table"><thead><tr><th>Speler</th>${headers}<th>Totale afstand</th><th>Comp.</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+
+const previousRenderResults = window.renderResults;
+window.renderResults = function(c,tv) {
+  if(c.phase==='subresults') return renderSeriesSubresults(c);
+  if(c.kind==='higherlower'||c.kind==='minority'||c.kind==='geo') {
+    if(c.results?.rounds) return renderSeriesFinal(c);
+    return previousRenderResults(c,tv); // historical results from the earlier format
+  }
+  let base=previousRenderResults(c,tv);
+  if(!c.results||c.results.skipped) return base;
+  if(c.kind==='perfect20') {
+    const ids=[...state.players].sort((a,b)=>(c.results.ranks[a.id]?.rank||999)-(c.results.ranks[b.id]?.rank||999));
+    base+=`<div class="card"><h2 class="section-title">Alle stoptijden</h2><div class="table-scroll"><table class="score-table"><thead><tr><th>Positie</th><th>Speler</th><th>Stoptijd</th><th>Afwijking</th></tr></thead><tbody>${ids.map(p=>{const d=c.results.detail[p.id];return `<tr><td>#${c.results.ranks[p.id].rank}</td><td>${avatar(p,'small')} ${esc(p.name)}</td><td>${seconds(d.answer)}</td><td>${d.deviation==null?'Time-out':seconds(d.deviation)}</td></tr>`;}).join('')}</tbody></table></div></div>`;
+  }
+  if(c.kind==='rebus') {
+    base+=`<h2 class="section-title center">Alle pogingen</h2><div class="grid">${sortedByRanks(c.results.ranks).map(p=>{const d=c.results.detail[p.id];return `<div class="card span-6"><div class="result-person">${avatar(p)}<div><h3>#${c.results.ranks[p.id].rank} ${esc(p.name)}</h3><p>${d.attempts.length} poging${d.attempts.length===1?'':'en'} · ${d.seconds==null?'niet opgelost':seconds(d.seconds)+' tot goed antwoord'}</p></div></div><div class="answer-badges">${d.attempts.length?d.attempts.map(a=>correctBadge(a)).join(''):'Geen antwoorden ingevuld'}</div></div>`;}).join('')}</div>`;
+  }
+  if(c.kind==='memory') {
+    base+=`<h2 class="section-title center">Wat iedereen heeft ingevuld</h2><div class="grid">${sortedByRanks(c.results.ranks).map(p=>{const d=c.results.detail[p.id];return `<div class="card span-6"><div class="result-person">${avatar(p)}<div><h3>#${c.results.ranks[p.id].rank} ${esc(p.name)}</h3><p>${d.count} / ${d.total||19} goed · ${d.answers.length} ingevuld</p></div></div><div class="answer-badges">${d.responses.length?d.responses.map(a=>correctBadge(a)).join(''):'Geen antwoorden ingevuld'}</div><p class="memory-forgotten"><b>Vergeten woorden:</b> ${(d.forgotten||[]).length?d.forgotten.map(esc).join(' · '):'Geen!'}</p></div>`;}).join('')}</div>`;
+  }
+  return base;
+};
+
+function awardStats(player) {
+  return `<span>🏆 ${player.score} punten</span><span>🎮 ${player.stats.wins} gewonnen</span><span>🍌 ${player.budget} biedpunten</span><span>🔨 ${player.stats.auctions} opdrachten</span>`;
+}
+function awardPlayerCard(player, rank, title='') {
+  return `<div class="card wine award-reveal-card"><span class="round-banner">${title||'Plaats '+rank}</span>${avatar(player,'large')}<h2>${esc(player.name)}</h2><div class="award-stats">${awardStats(player)}</div></div>`;
+}
+window.renderAwards = function() {
+  const steps=state.award_steps||[], stage=state.awards_stage, step=steps[stage];
+  if(!step) return `<section class="hero"><h1>De finale</h1></section>`;
+  const head=`<section class="hero award-hero"><div class="spotlight left"></div><div class="spotlight right"></div><div class="eyebrow">DE GROTE KERSTFINALE · ONTHULLING ${stage+1} VAN ${steps.length}</div><h1>DE <em>AAPJES</em></h1>${screen==='tv'?'<button class="btn secondary small" data-action="enable-sound">🔊 Geluid activeren</button>':''}</section>`;
+  if(step.type==='podium') {
+    const revealed=new Map(steps.slice(0,stage+1).filter(s=>s.type==='podium').map(s=>[s.rank,playerOf(s.player)]));
+    const blocks=[2,1,3].map(rank=>`<div class="podium-column ${rank===step.rank?'current':''}">${revealed.has(rank)?`${avatar(revealed.get(rank))}<h3>${esc(revealed.get(rank).name)}</h3><p>${revealed.get(rank).score} punten</p>`:`<div class="avatar podium-secret">?</div><h3>Geheim</h3><p>•••</p>`}<div class="podium-step">${rank}</div></div>`).join('');
+    return `${head}<div class="center"><span class="round-banner">${step.rank===1?'👑 DE OPPERAAP VAN 2026 🏆🐒':'Plaats '+step.rank+' onthuld'}</span></div><div class="podium award-podium">${blocks}</div>${step.rank===1?`<div class="winner-spot crown-winner">👑 🏆 🍌<h2>${esc(playerOf(step.player).name)}</h2><div class="award-stats">${awardStats(playerOf(step.player))}</div></div>`:''}`;
+  }
+  if(step.type==='placement') return `${head}<div class="center"><div class="eyebrow">De volgende plaats is voor…</div></div>${awardPlayerCard(playerOf(step.player),step.rank,`#${step.rank} van ${state.players.length}`)}`;
+  if(step.type==='last_two') {
+    const pair=step.players.map(playerOf).sort((a,b)=>a.name.localeCompare(b.name));
+    return `${head}<div class="card wine last-two"><div class="eyebrow">Nog twee namen. Eén laatste plaats.</div><h2 class="game-title">Wie wordt de Onderaap?</h2><div class="last-two-players">${pair.map(p=>`<div class="suspense-player">${avatar(p,'large')}<h3>${esc(p.name)}</h3></div>`).join('')}</div><p>De host bepaalt wanneer de uitslag valt…</p><div class="drum-dots">● ● ● ● ●</div></div>`;
+  }
+  if(step.type==='underaap') return `${head}<div class="banana-rain" aria-hidden="true">🍌 🍌 🍌 🍌 🍌 🍌</div>${awardPlayerCard(playerOf(step.player),step.rank,'DE ONDERAAP VAN 2026 🍌🐒')}<p class="center muted">Een legendarische laatste plaats.</p>`;
+  if(step.type==='full') {
+    const ranked=[...state.players].sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name));
+    return `${head}<div class="card"><h2 class="section-title">Het volledige eindklassement</h2><div class="result-list">${ranked.map((p,i)=>playerLine(p,`🏆 ${p.score} punten`,`🎮 ${p.stats.wins} gewonnen · 🔨 ${p.stats.auctions} opdrachten · 🍌 ${p.budget} biedpunten`,`#${i+1}`)).join('')}</div></div>`;
+  }
+  const award=state.awards?.[step.index], player=playerOf(award?.player);
+  if(!award||!player) return head;
+  return `${head}<div class="card wine award-card"><div class="award-icon">${award.emoji}</div><div class="eyebrow">Speciale award ${step.index+1} van ${state.awards.length}</div><h2>${esc(award.title)}</h2>${avatar(player,'large')}<p class="prompt small-prompt">${esc(player.name)}</p><span class="pill">${award.value==null?'—':Number(award.value).toLocaleString('nl-NL',{maximumFractionDigits:2})} ${esc(award.unit)}</span></div>`;
+};
+
+function renderControl() {
+  if(!state?.host) return renderHost();
+  const c=state.current, awards=state.awards_stage>=0;
+  let action='', guide='';
+  if(awards) action=`<button class="btn full" data-host="awards" ${state.awards_stage>=state.award_steps.length-1?'disabled':''}>Volgende onthulling →</button>`;
+  else if(!c) action='<button class="btn full" data-host="next">Start eerste spel →</button>';
+  else if(c.phase==='results') action=`<button class="btn full" data-host="next">${state.cursor>=state.schedule_count?'Start prijsuitreiking':'Volgende spel'} →</button>`;
+  else if(c.phase==='subresults') action=`<button class="btn full" data-host="${c.step_index+1===c.series_total?'advance':'next'}">${c.step_index+1===c.series_total?'Toon eindklassement':'Volgende ronde'} →</button>`;
+  else if(c.phase==='paused') action='<button class="btn full" data-host="resume">Hervat spel →</button>';
+  else if(c.kind==='geo'&&c.phase==='preview') {action='<button class="btn full" data-host="advance">Start gokfase op telefoons →</button>';guide=c.content.video?'Speel eerst de video met geluid af. De timer begint pas na jouw klik.':'Bekijk eerst de foto samen. De timer begint pas na jouw klik.';}
+  else if(c.phase==='intro') action=`<button class="btn full" data-host="next" ${c.auto_intro?'disabled':''}>${c.auto_intro?'Spel begint vanzelf…':'Start deze ronde →'}</button>`;
+  else if(c.phase==='countdown') action='<button class="btn full" disabled>De ronde begint vanzelf…</button>';
+  else {action='<button class="btn full" disabled>Wacht op de uitslag…</button>';guide='De ronde sluit vanzelf als iedereen klaar is of de timer afloopt.';}
+  const extra=(awards?'<button class="btn secondary small" data-host="awards_reset">Sluit Award Show</button>':`${c?.phase==='results'?'<button class="btn secondary small" data-host="replay">Speel opnieuw</button>':''}${c&&['active','countdown','tie_duel'].includes(c.phase)?'<button class="btn secondary small" data-host="pause">Pauzeer</button><button class="btn secondary small" data-host="advance">Ronde nu afronden</button>':''}${c&&c.phase!=='results'?'<button class="btn secondary small" data-host="skip">Sla spel over</button>':''}`)+'<button class="btn secondary small" data-action="test-sound">🔊 Test tv-geluid</button>';
+  const playerToken=localStorage.getItem('aapjes-player-token');
+  const playerPanel=playerToken?`<details id="control-player-panel" class="control-player"><summary>📱 Speel zelf mee op deze laptop</summary><p class="muted">Hier kun je als je aangemelde speler antwoorden. Klap dit dicht wanneer de tv gespiegeld wordt, zodat je keuze geheim blijft.</p><iframe id="control-player-frame" title="Jouw spelerpagina" src="/?screen=player&amp;room=${encodeURIComponent(state.room)}"></iframe></details>`:`<p class="muted">Wil je zelf meespelen? Open de spelerpagina op je telefoon en meld je aan met je eigen naam.</p>`;
+  return `<div class="control-layout" data-room="${esc(state.room)}"><section id="control-stage" class="control-stage" aria-label="Live tv-presentatie">${renderTV()}</section><aside class="control-dock card"><div class="eyebrow">Live regie · kamer ${esc(state.room)}</div><h2 id="control-title" class="section-title">${awards?'De grote finale':c?`Spel ${c.number} · ${esc(state.kinds[c.kind])}`:'De kerstshow'}</h2><p id="control-status" class="muted">${c?.series_total>1?`${c.kind==='geo'?'Locatie':'Vraag'} ${c.step_index+1} van ${c.series_total} · `:''}${awards?'Prijsuitreiking':c?esc(phaseName(c.phase)):'Lobby'} · alle schermen verbonden</p><div id="control-actions" class="control-actions">${action}<p class="muted control-guide">${guide}</p></div><details id="control-extra" class="control-extra"><summary>Extra regie en instellingen</summary><div class="control-extra-buttons">${extra}</div><div class="control-links"><a class="btn secondary small" href="/?screen=host" target="_blank" rel="noopener">Bewerk inhoud en instellingen</a><a class="btn secondary small" href="/?screen=player&amp;room=${encodeURIComponent(state.room)}" target="_blank" rel="noopener">Open spelerpagina</a><a class="btn secondary small" href="/?screen=tv" target="_blank" rel="noopener">Tv zonder knoppen</a></div></details>${playerPanel}</aside></div>`;
+}
+const previousHost = window.renderHost;
+window.renderHost = function() {
+  const body=previousHost();
+  return state?.host?`<div class="control-host-link"><a class="btn" href="/?screen=control">🎬 Open tv met regieknoppen</a><a class="btn secondary" href="/?screen=player&amp;room=${encodeURIComponent(state.room)}" target="_blank" rel="noopener">📱 Speel als aangemelde speler</a></div>${body}`:body;
+};
+const previousOverview = window.adminOverview;
+window.adminOverview = function() {
+  const c=state.current, awardIndex=state.awards_stage;
+  if(awardIndex>=0) {
+    const current=state.award_steps?.[awardIndex];
+    return `<div class="grid"><div class="card span-8"><div class="eyebrow">Live regie · grote finale</div><h2 class="section-title">Onthulling ${awardIndex+1} van ${state.award_steps.length}</h2><p>${current?.type==='last_two'?'De laatste twee staan klaar. Laat de spanning oplopen.':'Iedere onthulling blijft staan tot jij verder klikt.'}</p><div class="button-row"><button class="btn" data-host="awards" ${awardIndex>=state.award_steps.length-1?'disabled':''}>Volgende onthulling</button><button class="btn secondary" data-host="awards_reset">Sluit Award Show</button><a class="btn secondary" href="/?screen=tv" target="_blank">Open tv-scherm</a></div></div><div class="span-4">${renderScoreboard(true)}</div></div>`;
+  }
+  if(c?.kind==='geo' && c.phase==='intro') return `<div class="grid"><div class="card span-8"><div class="eyebrow">GeoGuessr · locatie ${c.step_index+1}/${c.series_total}</div><h2 class="section-title">De locatie staat klaar</h2><p>Toon het beeld eerst op de tv. De telefoons krijgen nog geen kaart.</p><div class="button-row"><button class="btn" data-host="advance">Toon video of foto op tv</button><button class="btn danger" data-host="skip">Sla de rest over</button><a class="btn secondary" href="/?screen=tv" target="_blank">Open tv-scherm</a></div></div><div class="span-4">${renderScoreboard(true)}</div></div>`;
+  if(c?.kind==='geo' && c.phase==='preview') return `<div class="grid"><div class="card span-8"><div class="eyebrow">GeoGuessr · locatie ${c.step_index+1}/${c.series_total}</div><h2 class="section-title">Bekijk de video eerst samen</h2><p>Speel de video op de tv af, eventueel met geluid. Er loopt nog geen timer en spelers zien nog geen kaart.</p><div class="button-row"><button class="btn" data-host="advance">Start gokfase</button><button class="btn danger" data-host="skip">Sla de rest over</button><a class="btn secondary" href="/?screen=tv" target="_blank">Open tv-scherm</a></div></div><div class="span-4">${renderScoreboard(true)}</div></div>`;
+  if(c?.phase==='subresults') return `<div class="grid"><div class="card span-8"><div class="eyebrow">De uitslag blijft zichtbaar</div><h2 class="section-title">${labelKind(c.kind)} · ${c.step_index+1}/${c.series_total}</h2><p>Neem de tijd om de keuzes en afstanden te bekijken. De volgende vraag start pas na jouw klik.</p><div class="button-row"><button class="btn" data-host="advance">${c.step_index+1===c.series_total?'Onthul eindklassement':'Volgende vraag'}</button><button class="btn danger" data-host="skip">Sla de rest over</button><a class="btn secondary" href="/?screen=tv" target="_blank">Open tv-scherm</a></div></div><div class="span-4">${renderScoreboard(true)}</div></div>`;
+  return previousOverview();
+};
+const previousPhaseName = window.phaseName;
+window.phaseName = function(phase) { return phase==='preview'?'samen kijken':phase==='subresults'?'tussenstand':previousPhaseName(phase); };
+const previousSettings = window.adminSettings;
+window.adminSettings = function() {
+  let html=previousSettings();
+  html=html.replace(/(<input type="number" min="5" max="300" data-timer-kind="perfect20" value=")\d+("\s*)>/, (_, start, end) => `${start}35${end} disabled>`);
+  html=html.replace(/(<input type="number" min="5" max="300" data-timer-kind="memory" value=")\d+("\s*)>/, (_, start, end) => `${start}80${end} disabled>`);
+  html=html.replace('min="5" max="300" data-timer-kind="reaction"', 'min="20" max="300" data-timer-kind="reaction"');
+  html=html.replace('<div class="card span-12"><h2 class="section-title">Importeren', `<div class="card span-12"><h2 class="section-title">Minigames met meerdere rondes</h2><p>Minority Game heeft altijd zes vragen. GeoGuessr telt afstanden op en geeft pas na de laatste locatie competitiepunten.</p><label>GeoGuessr-locaties per spel<input id="geo-round-count" type="number" min="1" max="${state.admin.catalog.geo.length}" value="${state.admin.settings.series_rounds?.geo||8}"></label></div><div class="card span-12"><h2 class="section-title">Importeren`);
+  return html;
+};
+const previousField = window.renderField;
+window.renderField = function(path,label,type='text') {
+  if(type==='source') {
+    const value=getPath(draft,path)||'';
+    return `<label class="wide">${esc(label)}<input data-field="${path}" data-type="text" value="${esc(value)}">${value?`<img class="source-preview" src="${esc(value)}" alt="Origineel Instagram-screenshot">`:''}<button type="button" class="btn secondary small" data-source="${path}">Kies screenshot uit bronmateriaal</button></label>`;
+  }
+  if(type==='video') {
+    const value=getPath(draft,path)||'';
+    return `<label class="wide">${esc(label)}<input data-field="${path}" data-type="text" value="${esc(value)}"><button type="button" class="btn secondary small" data-upload="${path}">Upload MP4 of WebM</button> <button type="button" class="btn secondary small" data-source="${path}">Kies uit bronmateriaal/locaties</button></label>`;
+  }
+  if(selectedKind==='geo' && path==='image') return previousField(path,label,type).replace('</label>',' <button type="button" class="btn secondary small" data-source="image">Kies uit bronmateriaal/locaties</button></label>');
+  return previousField(path,label,type);
+};
+const previousAdminContent = window.adminContent;
+window.adminContent = function() {
+  const html=previousAdminContent();
+  if(selectedKind==='geo') {
+    const pinNote=draft?.needs_pin?'<div class="note">Deze persoonlijke locatie staat klaar als concept. Klik op de kaart om de exacte pin te zetten en bewaar daarna de wijzigingen. Tot dan wordt deze locatie niet gespeeld.</div>':'';
+    const matchNote=draft?.needs_match?'<div class="note">De koppeling tussen deze video en het adres is nog onzeker. Bekijk de video en klik pas na controle op <strong>Bevestig videokoppeling</strong>. Tot dan wordt deze locatie niet gespeeld. <button type="button" class="btn secondary small" data-action="confirm-geo-match">Bevestig videokoppeling</button></div>':'';
+    return `<div class="note">Zet MP4, M4V, WebM of foto's in bronmateriaal/locaties en kies ze hieronder. De video wordt eerst alleen op de tv getoond; de host start daarna de goktimer.</div>${pinNote}${matchNote}${html}`;
+  }
+  if(selectedKind!=='higherlower') return html;
+  return `<div class="note">De elf screenshots zijn als accountgegevens toegevoegd. De originele screenshots tonen volgeraantallen en blijven daarom verborgen tijdens het raden. Upload een apart uitgesneden profielfoto als je die vóór de onthulling wilt tonen.</div>${html}`;
+};
+
+const previousChooseSource = window.chooseSource;
+function locationSourceTile(file) {
+  const preview=file.type.startsWith('video/')
+    ? `<video src="${esc(file.url)}" controls preload="metadata" playsinline aria-label="Voorvertoning ${esc(file.name)}"></video>`
+    : `<img src="${esc(file.url)}" alt="Voorvertoning ${esc(file.name)}">`;
+  return `<div class="source-photo source-media-card">${preview}<span>${esc(file.name)}</span><button type="button" class="btn small" data-source-url="${esc(file.url)}">Kies dit bestand</button></div>`;
+}
+window.chooseSource = async function(field) {
+  if(selectedKind!=='geo' || !['video','image'].includes(field)) return previousChooseSource(field);
+  try {
+    const response=await fetch('/api/source-files?kind=geo&token='+encodeURIComponent(token));
+    const data=await response.json();
+    if(!response.ok) throw Error(data.error||'Locatiebronmateriaal niet beschikbaar');
+    const files=data.files.filter(file=>field==='video'?file.type.startsWith('video/'):file.type.startsWith('image/'));
+    const overlay=document.createElement('div');overlay.className='source-overlay';
+    overlay.innerHTML=`<div class="source-dialog card" role="dialog" aria-modal="true" aria-label="Kies locatiebestand"><div class="source-heading"><div><div class="eyebrow">Bronmateriaal · locaties</div><h2 class="section-title">Kies een ${field==='video'?'video':'foto'}</h2><p class="muted">Bestanden uit bronmateriaal/locaties</p></div><button class="btn secondary small" data-close-source>Sluiten</button></div>${files.length?`<div class="source-grid">${files.map(locationSourceTile).join('')}</div>`:`<p class="note">Nog geen ${field==='video'?'MP4-, M4V- of WebM-video’s':'foto’s'} in bronmateriaal/locaties. Zet je bestand daar neer en open deze kiezer opnieuw.</p>`}</div>`;
+    overlay.addEventListener('click',event=>{
+      const choice=event.target.closest('[data-source-url]');
+      if(choice){setPath(draft,field,choice.dataset.sourceUrl);const input=document.querySelector(`[data-field="${field}"]`);if(input)input.value=choice.dataset.sourceUrl;overlay.remove();notify('Locatiebestand gekozen. Klik op Bewaar wijzigingen.');}
+      else if(event.target===overlay||event.target.closest('[data-close-source]'))overlay.remove();
+    });
+    document.body.appendChild(overlay);
+  } catch(error) { notify(error.message); }
+};
+
+document.addEventListener('click', event=>{
+  const button=event.target.closest('[data-action="enable-sound"]');
+  if(button){playTone(700,.2);button.textContent='Geluid geactiveerd';}
+  const confirm=event.target.closest('[data-action="confirm-geo-match"]');
+  if(confirm && draft){draft.needs_match=false;notify('Koppeling bevestigd. Klik op Bewaar wijzigingen.');render();}
+});
+
+function playFinaleCue(kind, step) {
+  if(!state?.settings.sound) return;
+  try {
+    soundCtx ||= new (window.AudioContext||window.webkitAudioContext)();
+    soundCtx.resume();
+    const ctx=soundCtx, start=ctx.currentTime;
+    const note=(frequency,at,length=.25,type='triangle')=>{
+      const tone=ctx.createOscillator(), volume=ctx.createGain();
+      tone.type=type;tone.frequency.value=frequency;
+      volume.gain.setValueAtTime(.0001,start+at);
+      volume.gain.exponentialRampToValueAtTime(.1,start+at+.025);
+      volume.gain.exponentialRampToValueAtTime(.0001,start+at+length);
+      tone.connect(volume).connect(ctx.destination);tone.start(start+at);tone.stop(start+at+length);
+    };
+    if(kind==='last_two') {
+      const samples=Math.floor(ctx.sampleRate*.07), buffer=ctx.createBuffer(1,samples,ctx.sampleRate), data=buffer.getChannelData(0);
+      for(let i=0;i<samples;i++)data[i]=(Math.random()*2-1)*(1-i/samples);
+      for(let i=0;i<16;i++){
+        const hit=ctx.createBufferSource(), gain=ctx.createGain(), filter=ctx.createBiquadFilter();
+        hit.buffer=buffer;filter.type='lowpass';filter.frequency.value=360;
+        gain.gain.value=.18+(i/16)*.14;hit.connect(filter).connect(gain).connect(ctx.destination);hit.start(start+i*.09);
+      }
+    } else if(kind==='underaap') {
+      for(let i=0;i<3;i++){
+        const tone=ctx.createOscillator(), volume=ctx.createGain(), at=start+i*.23;
+        tone.type='sawtooth';tone.frequency.setValueAtTime(580,at);tone.frequency.exponentialRampToValueAtTime(190,at+.18);
+        volume.gain.setValueAtTime(.0001,at);volume.gain.exponentialRampToValueAtTime(.07,at+.02);volume.gain.exponentialRampToValueAtTime(.0001,at+.19);
+        tone.connect(volume).connect(ctx.destination);tone.start(at);tone.stop(at+.2);
+      }
+    } else if(kind==='podium'&&step?.rank===1) {
+      [392,494,587,784].forEach((frequency,i)=>note(frequency,i*.15,.7,'sine'));
+    } else if(kind==='podium') {
+      note(440,0,.2);note(660,.18,.35);
+    } else note(690,0,.18);
+  } catch { playTone(kind==='underaap'?220:780,.3); }
+}
+
+if(state) render();

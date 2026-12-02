@@ -1,0 +1,214 @@
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+
+from data import amsterdam_today
+from engine import Game, haversine, now, position_points, settle_auction
+
+class RulesTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.game = Game(Path(self.tmp.name) / "game.sqlite3")
+        self.p1 = self.game.join(self.game.s["room"], "Aap Een")
+        self.p2 = self.game.join(self.game.s["room"], "Aap Twee")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def active(self, kind):
+        self.game.start_round(kind)
+        self.game.advance()
+        self.game.advance()
+        if kind == "geo":
+            self.game.advance()
+        return self.game.s["current"]
+
+    def test_budget_and_no_double_submission(self):
+        c = self.active("auction")
+        with self.assertRaises(ValueError):
+            self.game.submit(self.p1["token"], c["id"], 66)
+        self.game.submit(self.p1["token"], c["id"], 10)
+        with self.assertRaises(ValueError):
+            self.game.submit(self.p1["token"], c["id"], 11)
+        self.game.submit(self.p2["token"], c["id"], 5)
+        ps = self.game.s["players"]
+        self.assertEqual(ps[0]["budget"], 55)
+        self.assertEqual(ps[1]["budget"], 65)
+        self.assertEqual(ps[1]["stats"]["auctions"], 1)
+
+    def test_equal_bids_start_duel(self):
+        c = self.active("auction")
+        self.game.submit(self.p1["token"], c["id"], 0)
+        self.game.submit(self.p2["token"], c["id"], 0)
+        self.assertEqual(c["phase"], "tie_duel")
+        self.assertEqual(set(c["tie_ids"]), {self.p1["id"], self.p2["id"]})
+        c["go_at"] = 0
+        self.game.submit(self.p1["token"], c["id"], 220)
+        self.game.submit(self.p2["token"], c["id"], 310)
+        self.assertEqual(c["results"]["loser"], self.p2["id"])
+
+    def test_host_can_correct_auction_assignment_and_task(self):
+        c = self.active("auction")
+        self.game.submit(self.p1["token"], c["id"], 10)
+        self.game.submit(self.p2["token"], c["id"], 5)
+        self.game.host_action("assignment", {"id": self.p1["id"]})
+        self.game.host_action("change_task", {"text": "Nieuwe testopdracht", "alternative": "Zonder drankje"})
+        self.assertEqual([p["budget"] for p in self.game.s["players"]], [65, 60])
+        self.assertEqual(c["results"]["loser"], self.p1["id"])
+        self.assertEqual(c["content"]["text"], "Nieuwe testopdracht")
+
+    def test_secret_answers_and_reconnect(self):
+        c = self.active("closest")
+        self.assertNotIn("answer", self.game.public_state(self.p1["token"])["current"]["content"])
+        self.assertEqual(self.game.join(self.game.s["room"], "Wrong", self.p1["token"])["id"], self.p1["id"])
+        self.assertEqual(len(self.game.s["players"]), 2)
+        reloaded = Game(Path(self.tmp.name) / "game.sqlite3")
+        self.assertEqual(reloaded.player(self.p1["token"])["id"], self.p1["id"])
+
+    def test_perfect_20_precision_and_scoring(self):
+        c = self.active("perfect20")
+        c["started_at"] = now() - 21
+        self.game.submit(self.p1["token"], c["id"], 20.013)
+        self.game.submit(self.p2["token"], c["id"], 21.247)
+        self.assertAlmostEqual(c["results"]["detail"][self.p1["id"]]["deviation"], .013)
+        self.assertEqual(self.game.s["players"][0]["score"], 10)
+        self.assertEqual(self.game.s["players"][1]["score"], 0)
+
+    def test_shared_rank_points(self):
+        ranks = position_points({"a": 4, "b": 4, "c": 2}, [10, 7, 5, 3, 1, 0])
+        self.assertEqual(ranks["a"], {"rank": 1, "points": 8.5})
+        self.assertEqual(ranks["b"], {"rank": 1, "points": 8.5})
+        self.assertEqual(ranks["c"]["points"], 0)
+
+    def test_replay_restores_scores(self):
+        c = self.active("perfect20")
+        c["started_at"] = now() - 21
+        self.game.submit(self.p1["token"], c["id"], 20)
+        self.game.submit(self.p2["token"], c["id"], 23)
+        self.assertEqual(self.game.s["players"][0]["score"], 10)
+        self.game.host_action("replay", {})
+        self.assertEqual(self.game.s["players"][0]["score"], 0)
+        self.assertEqual(len(self.game.s["history"]), 0)
+
+    def test_haversine(self):
+        self.assertAlmostEqual(haversine(52.37317, 4.89066, 52.37317, 4.89066), 0)
+        self.assertTrue(420 < haversine(52.37317, 4.89066, 48.85837, 2.29448) < 440)
+
+    def test_settle_rejects_over_budget(self):
+        with self.assertRaises(ValueError):
+            settle_auction(self.game.s["players"], {self.p1["id"]: 100, self.p2["id"]: 0}, self.p2["id"])
+
+    def test_all_eight_minigames_complete(self):
+        answers = {
+            "perfect20": (20.012, 21.3),
+            "rebus": ("KERST DINER", "kerstdiner"),
+            "reaction": ({"ms": 210, "false": False}, {"ms": 420, "false": False}),
+            "memory": (["Lowlands", "LOWLANDS", "Mallorca"], ["Poker"]),
+            "closest": (604800, 600000),
+        }
+        for kind, (a, b) in answers.items():
+            with self.subTest(kind=kind):
+                c = self.active(kind)
+                if kind == "reaction":
+                    c["go_at"] = 0
+                    c["started_at"] = now() - 21
+                    c["ends_at"] = now() + 4
+                if kind == "perfect20":
+                    c["started_at"] = now() - 21
+                if kind == "memory":
+                    c["started_at"] = now() - 21
+                self.game.submit(self.p1["token"], c["id"], a)
+                self.game.submit(self.p2["token"], c["id"], b)
+                self.assertEqual(c["phase"], "results")
+                self.assertIsNotNone(c["results"])
+        for kind in ("higherlower", "minority", "geo"):
+            with self.subTest(kind=kind):
+                c = self.active(kind)
+                for step in range(c["series_total"]):
+                    if step:
+                        self.game.advance()
+                        self.game.advance()
+                        self.game.advance()
+                        if kind == "geo":
+                            self.game.advance()
+                    if kind == "higherlower":
+                        correct = "higher" if c["content"]["second"]["followers"] > c["content"]["first"]["followers"] else "lower"
+                        a, b = correct, "lower" if correct == "higher" else "higher"
+                    elif kind == "minority":
+                        a, b = 0, 1
+                    else:
+                        a = {"lat": c["content"]["lat"], "lng": c["content"]["lng"]}
+                        b = {"lat": 0, "lng": 0}
+                    self.game.submit(self.p1["token"], c["id"], a, step)
+                    self.game.submit(self.p2["token"], c["id"], b, step)
+                    self.assertEqual(c["phase"], "subresults")
+                self.game.advance()
+                self.assertEqual(c["phase"], "results")
+                self.assertEqual(len(c["results"]["rounds"]), c["series_total"])
+
+    def test_rebus_aliases_and_retry(self):
+        c = self.active("rebus")
+        self.assertEqual(self.game.submit(self.p1["token"], c["id"], "fout"), {"correct": False})
+        self.assertEqual(c["submissions"], {})
+        self.game.submit(self.p1["token"], c["id"], "Kerst Diner")
+        self.assertIn(self.p1["id"], c["submissions"])
+
+    def test_memory_duplicates_count_once(self):
+        c = self.active("memory")
+        self.assertAlmostEqual(c["ends_at"] - c["started_at"], 80, delta=.01)
+        with self.assertRaisesRegex(ValueError, "Wacht"):
+            self.game.submit(self.p1["token"], c["id"], ["Lowlands"])
+        c["started_at"] = now() - 21
+        self.game.submit(self.p1["token"], c["id"], ["Lowlands", "LOWLANDS", "Skate Cafe", "Meester Nik", "onzin"])
+        self.game.submit(self.p2["token"], c["id"], ["Poker"])
+        detail = c["results"]["detail"][self.p1["id"]]
+        self.assertEqual(detail["count"], 3)
+        self.assertEqual(detail["total"], 19)
+        self.assertIn("Mallorca", detail["forgotten"])
+        self.assertTrue(detail["responses"][1]["duplicate"])
+
+    def test_geo_coordinates_hidden_before_reveal(self):
+        self.active("geo")
+        state = self.game.public_state(self.p1["token"])
+        self.assertNotIn("lat", state["current"]["content"])
+        self.assertNotIn("lng", state["current"]["content"])
+
+    def test_reaction_false_start_loses(self):
+        c = self.active("reaction")
+        self.assertAlmostEqual(c["ends_at"] - c["started_at"], 25, delta=.01)
+        self.assertGreaterEqual(c["go_at"] - c["started_at"], 7)
+        self.assertLessEqual(c["go_at"] - c["started_at"], 12)
+        self.game.submit(self.p1["token"], c["id"], {"ms": 0, "false": True})
+        c["go_at"] = now() - 2
+        self.game.submit(self.p2["token"], c["id"], {"ms": 350, "false": False})
+        self.assertEqual(c["phase"], "active")
+        c["started_at"] = now() - 21
+        c["ends_at"] = now() + 4
+        c["go_at"] = now() - 4
+        self.game.tick()
+        self.assertEqual(c["results"]["ranks"][self.p2["id"]]["rank"], 1)
+
+    def test_group_app_age_is_calculated_on_round_start(self):
+        self.game.s["counts"]["closest"] = 3
+        c = self.active("closest")
+        self.assertEqual(c["content"]["answer"], (amsterdam_today() - date(2022, 6, 20)).days)
+        self.assertNotIn("answer", self.game.public_state(self.p1["token"])["current"]["content"])
+        self.assertNotIn("date_origin", self.game.public_state(self.p1["token"])["current"]["content"])
+
+    def test_minority_equal_gives_no_points(self):
+        c = self.active("minority")
+        self.game.submit(self.p1["token"], c["id"], 0)
+        self.game.submit(self.p2["token"], c["id"], 1)
+        self.assertEqual([p["score"] for p in self.game.s["players"]], [0, 0])
+
+    def test_imported_player_claims_existing_profile(self):
+        self.game.host_action("import", {"data": {"players": [{"name": "Aap Drie", "photo": "/uploads/foto.png", "instagram": {"followers": 123}}]}})
+        before = len(self.game.s["players"])
+        claimed = self.game.join(self.game.s["room"], "Aap Drie")
+        self.assertEqual(len(self.game.s["players"]), before)
+        self.assertFalse(claimed["claimable"])
+        self.assertEqual(claimed["instagram"]["followers"], 123)
+
+if __name__ == "__main__":
+    unittest.main()
