@@ -28,7 +28,7 @@ De online variant gebruikt statische webbestanden en Python Functions op Vercel;
 Vercel projectinstellingen:
 
 - Root Directory: repository-root.
-- Build Command: leeg/standaard; er is geen frontend-build nodig.
+- Build Command: `echo 'Preparing static web output'` (zorgt dat Vercel de bestaande frontendbestanden als output publiceert).
 - Output Directory: `web` (staat in `vercel.json`).
 - Installeer dependencies uit `requirements.txt`.
 - Stel voor Production én Preview `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY` en een zelfgekozen sterke `HOST_PIN` in. `SUPABASE_SERVICE_ROLE_KEY` is strikt server-side en mag nooit `NEXT_PUBLIC_*` heten of in frontendbestanden/repository staan.

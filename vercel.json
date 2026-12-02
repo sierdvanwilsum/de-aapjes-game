@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "echo 'Preparing static web output'",
   "outputDirectory": "web",
   "rewrites": [
     {
