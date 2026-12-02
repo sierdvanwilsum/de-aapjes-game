@@ -6,3 +6,11 @@ __pycache__/
 .env
 .env.*
 !.env.example
+bronmateriaal/instagram/*.jpg
+bronmateriaal/instagram/profieluitsneden/
+bronmateriaal/locaties/*.MOV
+bronmateriaal/locaties/*.mov
+bronmateriaal/locaties/*.MP4
+bronmateriaal/locaties/*.m4v
+bronmateriaal/locaties/audio/
+bronmateriaal/minority/

@@ -58,7 +58,7 @@ def default_state():
                                       "timers": DEFAULT_TIMERS.copy(), "series_rounds": {"geo": 8, "minority": 6},
                                       "sound": True},
             "awards_stage": -1, "revision": 0, "schema_version": 3,
-            "session_id": secrets.token_urlsafe(16)}
+            "session_id": secrets.token_urlsafe(16), "mode": "test"}
 
 def migrate_state(state):
     """Keep old scores/history while updating only future content and schedule."""
@@ -217,7 +217,7 @@ class Game:
                 reserved["claimable"] = False
                 self._save()
                 return reserved
-            if len(self.s["players"]) >= 12:
+            if len(self.s["players"]) >= 10:
                 raise ValueError("De kamer is vol")
             if any(normalized(p["name"]) == normalized(name) for p in self.s["players"]):
                 raise ValueError("Deze naam is al bezet")
@@ -261,7 +261,7 @@ class Game:
                     self.s["counts"][kind] += 1
                 elif kind in ("minority", "geo"):
                     total = int(self.s["settings"]["series_rounds"][kind])
-                    available = ([item for item in options if not item.get("needs_pin") and not item.get("needs_match")]
+                    available = ([item for item in options if item.get("enabled", True) and not item.get("needs_pin") and not item.get("needs_match")]
                                  if kind == "geo" else options)
                     if len(available) < total:
                         raise ValueError(f"Voeg minstens {total} verschillende {kind}-rondes toe")
@@ -328,6 +328,12 @@ class Game:
                     c["started_at"] = c["ends_at"] = c["reveal_at"] = None
                     c["submissions"] = {}
                     c["results"] = None
+            elif c["phase"] == "tie_prepare":
+                if now() < c["prepare_until"]:
+                    raise ValueError("Geef spelers minstens acht seconden voorbereiding")
+                c["phase"] = "tie_duel"
+                c["go_at"] = now() + 3
+                c["ends_at"] = c["go_at"] + 7
             elif c["phase"] == "tie_duel":
                 self._finish_auction(c)
             elif c["phase"] == "results":
@@ -507,10 +513,11 @@ class Game:
             low = min(bids.values())
             tied = [pid for pid, bid in bids.items() if bid == low]
             if len(tied) > 1:
-                c["phase"] = "tie_duel"
+                c["phase"] = "tie_prepare"
                 c["tie_ids"] = tied
-                c["go_at"] = now() + 3
-                c["ends_at"] = c["go_at"] + 7
+                c["prepare_until"] = now() + 8
+                c["go_at"] = None
+                c["ends_at"] = None
                 return
             self._finish_auction(c, tied[0])
             return
@@ -703,7 +710,12 @@ class Game:
                 hidden = c["phase"] not in ("results", "subresults", "awards")
                 if hidden:
                     c["results"] = None
-                    c["submissions"] = {me["id"]: c["submissions"].get(me["id"])} if me and me["id"] in c["submissions"] else {}
+                    # The answer image/clue must not reach players before GO, even in JSON.
+                    if c["kind"] == "rebus" and c["phase"] in ("intro", "countdown") and not host:
+                        c["content"].pop("clue", None)
+                        c["content"].pop("image", None)
+                    if c["phase"] != "tie_prepare":
+                        c["submissions"] = {me["id"]: c["submissions"].get(me["id"])} if me and me["id"] in c["submissions"] else {}
                     if c["kind"] == "higherlower" and me and me["id"] in c["submissions"]:
                         first, second = c["content"]["first"], c["content"]["second"]
                         actual = "higher" if int(second["followers"]) > int(first["followers"]) else "lower"
@@ -742,7 +754,7 @@ class Game:
                       "schedule_count": len(self.s["schedule"]), "kinds": KINDS,
                       "settings": {"sound": self.s["settings"]["sound"]},
                       "me": me["id"] if me else None, "host": host,
-                      "awards_stage": self.s["awards_stage"]}
+                      "awards_stage": self.s["awards_stage"], "mode": self.s.get("mode", "test")}
             if host:
                 output["admin"] = {"catalog": copy.deepcopy(self.s["catalog"]), "schedule": self.s["schedule"][:],
                                    "settings": copy.deepcopy(self.s["settings"]), "history": copy.deepcopy(self.s["history"])}
@@ -796,6 +808,11 @@ class Game:
                 self.start_round(payload.get("kind"))
                 return
             if action == "advance":
+                self.advance()
+                return
+            if action == "start_duel":
+                if not c or c["phase"] != "tie_prepare":
+                    raise ValueError("Er staat geen beslissingsduel klaar")
                 self.advance()
                 return
             if action == "next":
@@ -875,6 +892,12 @@ class Game:
                     self.s["catalog"][kind].append(item)
                 else:
                     self.s["catalog"][kind][int(index)] = item
+            elif action == "move_catalog":
+                kind, index, direction = payload.get("kind"), int(payload.get("index", -1)), int(payload.get("direction", 0))
+                if kind != "geo" or direction not in (-1, 1) or not 0 <= index < len(self.s["catalog"][kind]) or not 0 <= index + direction < len(self.s["catalog"][kind]):
+                    raise ValueError("Ongeldige speelvolgorde")
+                items = self.s["catalog"][kind]
+                items[index], items[index + direction] = items[index + direction], items[index]
             elif action == "delete_catalog":
                 kind, index = payload.get("kind"), int(payload.get("index", -1))
                 if kind not in KINDS or not 0 <= index < len(self.s["catalog"][kind]):
@@ -904,8 +927,8 @@ class Game:
             elif action == "add_player":
                 if c and c["phase"] not in ("results", "awards"):
                     raise ValueError("Voeg spelers tussen rondes toe")
-                if len(self.s["players"]) >= 12:
-                    raise ValueError("Maximaal 12 spelers")
+                if len(self.s["players"]) >= 10:
+                    raise ValueError("Maximaal 10 spelers")
                 name = str(payload.get("name", "Speler")).strip()[:30]
                 if not name or any(normalized(p["name"]) == normalized(name) for p in self.s["players"]):
                     raise ValueError("Kies een unieke spelersnaam")
@@ -915,11 +938,13 @@ class Game:
                     raise ValueError("Verwijder spelers tussen rondes")
                 self.s["players"] = [p for p in self.s["players"] if p["id"] != payload.get("id")]
             elif action == "seed_bots":
+                if self.s.get("mode", "test") != "test":
+                    raise ValueError("Bots zijn alleen in de testmodus beschikbaar")
                 if c and c["phase"] not in ("results", "awards"):
                     raise ValueError("Voeg testspelers tussen rondes toe")
                 existing = {normalized(p["name"]) for p in self.s["players"]}
                 for name in TEST_NAMES:
-                    if len(self.s["players"]) >= 12:
+                    if len(self.s["players"]) >= 10:
                         break
                     if normalized(name) not in existing:
                         self.s["players"].append(new_player(name, self.s["settings"]["budget"], True))
@@ -978,6 +1003,12 @@ class Game:
                     normalized_schedule.append(kind)
                 self.s["catalog"], self.s["settings"], self.s["schedule"] = old_catalog, old_settings, normalized_schedule
                 self.s["host_token"] = old_token
+            elif action == "start_christmas":
+                old_catalog, old_settings, old_schedule, old_token = self.s["catalog"], self.s["settings"], self.s["schedule"], self.s["host_token"]
+                self.s = default_state()
+                self.s["catalog"], self.s["settings"], self.s["schedule"] = old_catalog, old_settings, old_schedule
+                self.s["host_token"] = old_token
+                self.s["mode"] = "live"
             elif action == "import":
                 data = payload.get("data", {})
                 if not isinstance(data, dict):
@@ -986,8 +1017,8 @@ class Game:
                     if c and c["phase"] not in ("results", "awards"):
                         raise ValueError("Importeer spelers tussen rondes")
                     roster = data["players"]
-                    if not isinstance(roster, list) or len(roster) > 12:
-                        raise ValueError("Importeer maximaal twaalf spelers")
+                    if not isinstance(roster, list) or len(roster) > 10:
+                        raise ValueError("Importeer maximaal tien spelers")
                     for person in roster:
                         if not isinstance(person, dict) or not str(person.get("name", "")).strip():
                             raise ValueError("Iedere speler heeft een naam nodig")
@@ -1005,7 +1036,7 @@ class Game:
                         name = str(person["name"]).strip()[:30]
                         existing = next((p for p in self.s["players"] if normalized(p["name"]) == normalized(name)), None)
                         if not existing:
-                            if len(self.s["players"]) >= 12:
+                            if len(self.s["players"]) >= 10:
                                 raise ValueError("Maximaal twaalf spelers")
                             existing = new_player(name, self.s["settings"]["budget"], claimable=True)
                             self.s["players"].append(existing)

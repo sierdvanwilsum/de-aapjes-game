@@ -28,7 +28,7 @@ for(const screen of ['player','tv']) {
     }
     if(kind==='perfect20') {
       assert(!app.renderActive(c,p1).includes('data-timer'),'Perfect 20 toont een klok');
-      assert(!app.renderCountdown(c).includes('data-countdown'),'Perfect 20 telt zichtbaar af');
+      assert(app.renderCountdown(c).includes('data-countdown'),'Perfect 20 mist gezamenlijke countdown');
       assert(!app.renderTVActive(c).includes('data-timer'),'TV toont verborgen klok');
     }
     if(kind==='reaction') assert(app.renderTVActive(c).includes('reaction-tv'),'Reaction-spanning ontbreekt op tv');

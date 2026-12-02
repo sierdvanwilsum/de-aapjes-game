@@ -51,12 +51,32 @@ class RulesTests(unittest.TestCase):
         c = self.active("auction")
         self.game.submit(self.p1["token"], c["id"], 0)
         self.game.submit(self.p2["token"], c["id"], 0)
-        self.assertEqual(c["phase"], "tie_duel")
+        self.assertEqual(c["phase"], "tie_prepare")
         self.assertEqual(set(c["tie_ids"]), {self.p1["id"], self.p2["id"]})
+        self.assertGreaterEqual(c["prepare_until"], __import__("time").time() + 7)
+        with self.assertRaises(ValueError):
+            self.game.host_action("start_duel", {})
+        c["prepare_until"] = 0
+        self.game.host_action("start_duel", {})
+        self.assertEqual(c["phase"], "tie_duel")
         c["go_at"] = 0
         self.game.submit(self.p1["token"], c["id"], 220)
         self.game.submit(self.p2["token"], c["id"], 310)
         self.assertEqual(c["results"]["loser"], self.p2["id"])
+
+    def test_christmas_session_keeps_content_and_removes_test_results(self):
+        catalog = self.game.s["catalog"]
+        settings = self.game.s["settings"]
+        self.active("auction")
+        self.game.host_action("start_christmas", {})
+        self.assertEqual(self.game.s["mode"], "live")
+        self.assertEqual(self.game.s["players"], [])
+        self.assertEqual(self.game.s["history"], [])
+        self.assertIsNone(self.game.s["current"])
+        self.assertEqual(self.game.s["catalog"], catalog)
+        self.assertEqual(self.game.s["settings"], settings)
+        with self.assertRaises(ValueError):
+            self.game.host_action("seed_bots", {})
 
     def test_host_can_correct_auction_assignment_and_task(self):
         c = self.active("auction")

@@ -8,6 +8,13 @@ fieldDefs.geo = [
   ['title','Titel'],['hint','Hint'],['image','Locatiefoto','image'],['video','Locatievideo','video'],
   ['location','Locatienaam'],['lat','Breedtegraad','number'],['lng','Lengtegraad','number']
 ];
+for(const kind of Object.keys(fieldDefs)) fieldDefs[kind].push(
+  ['reward_first','Beloning winnaar','textarea'],
+  ['reward_second','Beloning tweede plaats (optioneel)','textarea'],
+  ['reward_third','Beloning derde plaats (optioneel)','textarea'],
+  ['penalty_last','Straf of challenge verliezer','textarea'],
+  ['other_consequences','Andere consequenties / alcoholvrij alternatief','textarea']
+);
 rules.perfect20 = 'Stop de verborgen klok zo dicht mogelijk bij 20 seconden. Er verschijnt geen lopende tijd. Na 35 seconden volgt een time-out.';
 rules.higherlower = 'Vergelijk het nieuwe account met het bekende account. Een goed antwoord telt mee voor je totaalscore. Een fout antwoord verbreekt je streak, maar je gaat door naar de volgende vraag. De meeste goede antwoorden winnen; bij een gelijk aantal beslist de hoogste streak.';
 rules.minority = 'Zes keuzes vormen samen één spel. Per vraag krijgt alleen de minderheid één punt. Na iedere vraag zie je de groepen; na zes vragen volgt één eindklassement.';
@@ -15,10 +22,19 @@ function minorityPair(content,interactive=false) {
   const cards=[0,1].map(index=>{const label=esc(content.options[index]),picture=content.images?.[index];const inner=`${picture?`<img src="${esc(picture)}" alt="${label}">`:'<div class="minority-image-fallback">🎭</div>'}<strong>${label}</strong>`;return interactive?`<button class="minority-option" data-choice="${index}" aria-label="Kies ${label}">${inner}</button>`:`<div class="minority-option">${inner}</div>`;});
   return `<div class="minority-pair">${cards[0]}<div class="minority-vs">VS</div>${cards[1]}</div>`;
 }
-const previousIntro = window.renderIntro;
+const gameGoals = {
+  auction:'Bied zo slim mogelijk om de opdracht te ontlopen.',perfect20:'Stop de verborgen klok zo dicht mogelijk bij 20 seconden.',
+  rebus:'Los de geheime rebus als eerste op.',higherlower:'Raad bij ieder nieuw Instagram-account of het meer of minder volgers heeft.',
+  reaction:'Reageer zo snel mogelijk wanneer het scherm groen wordt.',memory:'Onthoud zo veel mogelijk woorden en vul ze daarna in.',
+  closest:'Schat het juiste getal zo nauwkeurig mogelijk.',minority:'Kies de optie die volgens jou de kleinste groep kiest.',
+  geo:'Bekijk samen de locatie en plaats daarna je pin op de kaart.'
+};
+rules.higherlower='Je krijgt twee accounts te zien. Van het eerste weet je het aantal volgers. Kies of het volgende account meer of minder volgers heeft. Een fout antwoord zet je huidige streak op nul; je hoogste streak blijft staan. Je hebt tien seconden per vraag.';
 window.renderIntro = function(c) {
-  if(c.kind==='minority') return `${roundHead(c)}<section class="card wine center"><div class="eyebrow">De kleinste groep wint</div><p class="prompt small-prompt">${esc(c.content.question)}</p>${minorityPair(c.content)}<div class="instruction">${esc(rules.minority)}</div></section>`;
-  return previousIntro(c);
+  const challenge=c.kind==='rebus'?'De rebus verschijnt pas na de gezamenlijke aftelling.':c.kind==='higherlower'?'Speel alle vergelijkingen zelfstandig in dezelfde volgorde.':c.kind==='geo'?'Bekijk het beeld op de tv; daarna start de host de kaart.':c.kind==='auction'?c.content.text:c.kind==='closest'?'De vraag verschijnt bij de start.':gameGoals[c.kind];
+  const reward=c.content.reward_first||'Competitiepunten voor de beste spelers.';
+  const penalty=c.content.penalty_last|| (c.kind==='auction'?c.content.text:'Geen extra straf ingesteld.');
+  return `${roundHead(c)}<section class="card wine game-guide"><div class="guide-block"><div class="eyebrow">Speluitleg</div><p>${esc(gameGoals[c.kind])}</p></div><div class="guide-block"><div class="eyebrow">Spelregels</div><p>${esc(rules[c.kind])}</p></div><div class="guide-block"><div class="eyebrow">Opdracht / challenge</div><p>${esc(challenge)}</p></div><div class="guide-block"><div class="eyebrow">Beloning</div><p>${esc(reward)}</p></div><div class="guide-block"><div class="eyebrow">Straf</div><p>${esc(penalty)}</p></div><p class="muted">${c.auto_intro?'Het spel begint vanzelf. Leg je telefoon klaar.':'Wacht tot de host de ronde start.'}</p></section>`;
 };
 rules.geo = 'Bekijk eerst samen het beeld op de tv. Pas als de host de gokfase start, verschijnt de kaart op je telefoon en begint de timer. Acht locaties vormen samen één spel; de totale afstand telt.';
 
@@ -31,8 +47,9 @@ window.roundHead = function(c) {
 const previousCountdown = window.renderCountdown;
 window.renderCountdown = function(c) {
   if(c.kind==='minority') return `${roundHead(c)}<section class="card wine center"><div class="eyebrow">Maak je klaar</div><div class="countdown" data-countdown>${remaining(c)}</div>${minorityPair(c.content)}</section>`;
+  if(c.kind==='rebus') return `${roundHead(c)}<section class="card wine center"><div class="eyebrow">De rebus verschijnt na GO</div><div class="countdown" data-countdown>${remaining(c)}</div></section>`;
   if(c.kind !== 'perfect20') return previousCountdown(c);
-  return `${roundHead(c)}<section class="card wine center blind-timer-intro"><div class="eyebrow">Maak je klaar</div><div class="blind-pulse" aria-hidden="true"><i></i><i></i><i></i></div><p>De verborgen klok begint zo. Druk op STOP wanneer jij denkt dat 20 seconden voorbij zijn.</p></section>`;
+  return `${roundHead(c)}<section class="card wine center blind-timer-intro"><div class="eyebrow">Iedereen telt samen af</div><div class="countdown" data-countdown>${remaining(c)}</div><p>3... 2... 1... GO! Bij GO begint de verborgen klok.</p></section>`;
 };
 
 const previousWaiting = window.waiting;
@@ -82,8 +99,7 @@ window.renderVersus = function(content, reveal) {
 };
 function geoMedia(content, mode='play') {
   const videoName=(content.video||'').match(/^\/bronmateriaal\/locaties\/([^/?]+)\.(?:mp4|m4v)(?:\?.*)?$/i);
-  const uploadedName=(content.video||'').match(/^\/uploads\/([^/?]+)\.mp4(?:\?.*)?$/i);
-  const audioUrl=content.audio||(videoName?`/bronmateriaal/locaties/audio/${videoName[1]}.m4a`:uploadedName?`/uploads/audio/${uploadedName[1]}.m4a`:null);
+  const audioUrl=content.audio||(videoName?`/bronmateriaal/locaties/audio/${videoName[1]}.m4a`:null);
   if(content.video) return mode==='preview'
     ? `<video class="game-photo game-video geo-preview-video" data-geo-video src="${esc(content.video)}" ${content.image?`poster="${esc(content.image)}"`:''} preload="metadata" muted playsinline aria-label="Locatievideo voor iedereen op de tv"></video>${audioUrl?`<audio data-geo-audio src="${esc(audioUrl)}" preload="metadata"></audio>`:''}`
     : `<video class="game-photo game-video" src="${esc(content.video)}" muted playsinline aria-label="Locatievideo"></video>`;
@@ -111,7 +127,7 @@ window.renderActive = function(c, me) {
   if(c.phase==='tie_duel') return previousRenderActive(c, me);
   const answered=Object.prototype.hasOwnProperty.call(c.submissions,me.id);
   if(answered) return `${roundHead(c)}${waiting(c)}`;
-  if(c.kind==='perfect20') return `${roundHead(c)}<section class="card center blind-timer"><div class="eyebrow">Vertrouw op je gevoel</div><div class="blind-orbit" aria-hidden="true">⏱️</div><button class="stop-button" data-action="stop20">STOP</button><p class="muted">De tijd wordt pas na afloop onthuld.</p></section>`;
+  if(c.kind==='perfect20') return `${roundHead(c)}<section class="card center blind-timer"><div class="eyebrow">Vertrouw op je gevoel</div><div class="blind-orbit" aria-hidden="true">⏱️</div><div class="eyebrow" data-go-message>${Date.now()/1000+serverOffset<c.started_at?'Klaar voor GO...':'GO!'}</div><button class="stop-button" data-action="stop20" ${Date.now()/1000+serverOffset<c.started_at?'disabled':''}>STOP</button><p class="muted">De tijd wordt pas na afloop onthuld.</p></section>`;
   if(c.kind==='memory') return `${roundHead(c)}${memoryMeta(c)}<section class="card"><div id="memory-items" class="memory-grid">${memoryCards(c.content)}</div><div id="memory-answer" class="hidden"><textarea id="memory-text" placeholder="Vul hier je antwoorden in..." aria-label="Jouw herinnerde woorden">${esc(answer)}</textarea><button class="btn full" data-action="submit-memory" style="margin-top:12px">Bevestig antwoorden</button></div></section>`;
   if(c.kind==='minority') return `${roundHead(c)}${liveMeta(c)}<section class="card wine center"><p class="prompt small-prompt">${esc(c.content.question)}</p>${minorityPair(c.content,true)}<p class="muted">Tik op jouw keuze. Niemand ziet je antwoord vóór de onthulling.</p></section>`;
   if(c.kind==='higherlower') {const first=esc(accountName(c.content.first)),second=esc(accountName(c.content.second));return `${roundHead(c)}${liveMeta(c)}<section class="card wine"><p class="center prompt small-prompt">Heeft <strong>${second}</strong> meer of minder volgers dan <strong>${first}</strong>?</p>${renderVersus(c.content,false)}<div class="choice-grid"><button class="choice" data-choice="higher">📈 ${second} heeft MEER dan ${first}</button><button class="choice" data-choice="lower">📉 ${second} heeft MINDER dan ${first}</button></div><p class="center muted">Ook na een fout antwoord speel je de volgende vraag mee.</p></section>`;}
@@ -223,12 +239,14 @@ window.renderAwards = function() {
 
 function renderControl() {
   if(!state?.host) return renderHost();
+  if(confirmChristmas) return renderChristmasConfirmation();
   const c=state.current, awards=state.awards_stage>=0;
   let action='', guide='';
   if(awards) action=`<button class="btn full" data-host="awards" ${state.awards_stage>=state.award_steps.length-1?'disabled':''}>Volgende onthulling →</button>`;
-  else if(!c) action='<button class="btn full" data-host="next">Start eerste spel →</button>';
+  else if(!c) action=`<button class="btn full" data-host="next">Start eerste spel →</button>${state.mode!=='live'?'<button class="btn full start-christmas" data-action="open-christmas-confirm">START KERSTDINER</button>':''}`;
   else if(c.phase==='results') action=`<button class="btn full" data-host="next">${state.cursor>=state.schedule_count?'Start prijsuitreiking':'Volgende spel'} →</button>`;
   else if(c.phase==='subresults') action=`<button class="btn full" data-host="${c.step_index+1===c.series_total?'advance':'next'}">${c.step_index+1===c.series_total?'Toon eindklassement':'Volgende ronde'} →</button>`;
+  else if(c.phase==='tie_prepare') {action=`<button class="btn full" data-host="start_duel" ${Date.now()/1000+serverOffset<c.prepare_until?'disabled':''}>Start beslissingsduel →</button>`;guide='Alle biedingen zijn zichtbaar. Spelers krijgen minimaal acht seconden voorbereiding.';}
   else if(c.phase==='paused') action='<button class="btn full" data-host="resume">Hervat spel →</button>';
   else if(c.kind==='geo'&&c.phase==='preview') {action='<button class="btn full" data-host="advance">Start gokfase op telefoons →</button>';guide=c.content.video?'Speel eerst de video met geluid af. De timer begint pas na jouw klik.':'Bekijk eerst de foto samen. De timer begint pas na jouw klik.';}
   else if(c.phase==='intro') action=`<button class="btn full" data-host="next" ${c.auto_intro?'disabled':''}>${c.auto_intro?'Spel begint vanzelf…':'Start deze ronde →'}</button>`;
@@ -275,7 +293,7 @@ window.renderField = function(path,label,type='text') {
   }
   if(type==='video') {
     const value=getPath(draft,path)||'';
-    return `<label class="wide">${esc(label)}<input data-field="${path}" data-type="text" value="${esc(value)}"><button type="button" class="btn secondary small" data-upload="${path}">Upload MP4 of WebM</button> <button type="button" class="btn secondary small" data-source="${path}">Kies uit bronmateriaal/locaties</button></label>`;
+    return `<label class="wide">${esc(label)}<input data-field="${path}" data-type="text" value="${esc(value)}"><button type="button" class="btn secondary small" data-upload="${path}">Upload MP4 of WebM</button> <button type="button" class="btn secondary small" data-source="${path}">Kies uit bronmateriaal/locaties</button>${value?`<video src="${esc(value)}" controls preload="metadata" playsinline style="display:block;width:100%;max-height:260px;margin-top:12px"></video>`:''}</label>`;
   }
   if(selectedKind==='geo' && path==='image') return previousField(path,label,type).replace('</label>',' <button type="button" class="btn secondary small" data-source="image">Kies uit bronmateriaal/locaties</button></label>');
   return previousField(path,label,type);
@@ -286,7 +304,9 @@ window.adminContent = function() {
   if(selectedKind==='geo') {
     const pinNote=draft?.needs_pin?'<div class="note">Deze persoonlijke locatie staat klaar als concept. Klik op de kaart om de exacte pin te zetten en bewaar daarna de wijzigingen. Tot dan wordt deze locatie niet gespeeld.</div>':'';
     const matchNote=draft?.needs_match?'<div class="note">De koppeling tussen deze video en het adres is nog onzeker. Bekijk de video en klik pas na controle op <strong>Bevestig videokoppeling</strong>. Tot dan wordt deze locatie niet gespeeld. <button type="button" class="btn secondary small" data-action="confirm-geo-match">Bevestig videokoppeling</button></div>':'';
-    return `<div class="note">Zet MP4, M4V, WebM of foto's in bronmateriaal/locaties en kies ze hieronder. De video wordt eerst alleen op de tv getoond; de host start daarna de goktimer.</div>${pinNote}${matchNote}${html}`;
+    const enabled=draft?.enabled!==false;
+    const controls=`<div class="card"><h2 class="section-title">Deze locatie spelen?</h2><p>${enabled?'Deze locatie is ingeschakeld.':'Deze locatie wordt overgeslagen.'}</p><div class="button-row"><button type="button" class="btn secondary" data-action="toggle-geo-enabled">${enabled?'Uitschakelen':'Inschakelen'}</button><button type="button" class="btn secondary" data-action="move-geo-up" ${selectedIndex===0?'disabled':''}>↑ Eerder spelen</button><button type="button" class="btn secondary" data-action="move-geo-down" ${selectedIndex>=state.admin.catalog.geo.length-1?'disabled':''}>↓ Later spelen</button></div><p class="muted">Klik op Bewaar om de speelstatus op te slaan. De volgordeknoppen worden direct opgeslagen.</p></div>`;
+    return `<div class="note">Upload MP4, WebM of foto's rechtstreeks naar Supabase. Bekijk het bestand en zet daarna de pin. De host start de gokfase apart.</div>${pinNote}${matchNote}${controls}${html}`;
   }
   if(selectedKind!=='higherlower') return html;
   return `<div class="note">De elf screenshots zijn als accountgegevens toegevoegd. De originele screenshots tonen volgeraantallen en blijven daarom verborgen tijdens het raden. Upload een apart uitgesneden profielfoto als je die vóór de onthulling wilt tonen.</div>${html}`;
@@ -299,6 +319,27 @@ function locationSourceTile(file) {
     : `<img src="${esc(file.url)}" alt="Voorvertoning ${esc(file.name)}">`;
   return `<div class="source-photo source-media-card">${preview}<span>${esc(file.name)}</span><button type="button" class="btn small" data-source-url="${esc(file.url)}">Kies dit bestand</button></div>`;
 }
+
+const previousRewardResults = window.renderResults;
+window.renderResults = function(c,tv) {
+  const html=previousRewardResults(c,tv);
+  if(c.phase!=='results'||!c.results||c.results.skipped) return html;
+  const x=c.content, lines=[];
+  if(c.kind==='auction') {
+    if(x.penalty_last||x.text) lines.push(`<p><strong>Opdracht voor ${esc(nameOf(c.results.loser))}:</strong> ${esc(x.penalty_last||x.text)}</p>`);
+  } else if(c.results.ranks) {
+    const ranks=Object.entries(c.results.ranks);
+    for(const [rank,field,label] of [[1,'reward_first','Winnaar'],[2,'reward_second','Tweede plaats'],[3,'reward_third','Derde plaats']]) {
+      if(x[field]) for(const [id,value] of ranks.filter(([,v])=>v.rank===rank)) lines.push(`<p><strong>${label} · ${esc(nameOf(id))}:</strong> ${esc(x[field])}</p>`);
+    }
+    if(x.penalty_last&&ranks.length) {
+      const last=Math.max(...ranks.map(([,v])=>v.rank));
+      for(const [id] of ranks.filter(([,v])=>v.rank===last)) lines.push(`<p><strong>Straf / challenge · ${esc(nameOf(id))}:</strong> ${esc(x.penalty_last)}</p>`);
+    }
+  }
+  if(x.other_consequences) lines.push(`<p><strong>Andere consequenties of alcoholvrij alternatief:</strong> ${esc(x.other_consequences)}</p>`);
+  return html+(lines.length?`<section class="card wine"><h2 class="section-title">Beloningen en opdrachten</h2>${lines.join('')}</section>`:'');
+};
 window.chooseSource = async function(field) {
   if(selectedKind!=='geo' || !['video','image'].includes(field)) return previousChooseSource(field);
   try {
