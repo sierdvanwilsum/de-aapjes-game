@@ -233,6 +233,11 @@ class SeriesTests(unittest.TestCase):
         self.assertEqual(self.game.public_state(b["token"])["current"]["step_index"], 0)
         self.assertNotIn("followers", self.game.public_state(a["token"])["current"]["content"]["second"])
 
+    def test_series_reward_settings_apply_to_every_step(self):
+        self.game.s["catalog"]["geo"][0]["reward_first"] = "Tien virtuele punten"
+        c = self.begin("geo")
+        self.assertTrue(all(item.get("reward_first") == "Tien virtuele punten" for item in c["series_items"]))
+
     def test_minority_six_questions_count_once(self):
         self.assertEqual([tuple(item["options"]) for item in CATALOG["minority"]], [
             ("XTC", "MDMA"), ("Mims", "Fleur"), ("Shaffy", "Pinko"),

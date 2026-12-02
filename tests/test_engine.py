@@ -78,6 +78,15 @@ class RulesTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.game.host_action("seed_bots", {})
 
+    def test_virtual_reward_points_are_added_to_winner(self):
+        self.game.s["catalog"]["perfect20"][0]["bonus_points_first"] = 5
+        c = self.active("perfect20")
+        c["started_at"] = now() - 21
+        self.game.submit(self.p1["token"], c["id"], 20)
+        self.game.submit(self.p2["token"], c["id"], 25)
+        self.assertEqual(self.game.s["players"][0]["score"], 15)
+        self.assertEqual(c["results"]["bonus_points"][self.p1["id"]], 5)
+
     def test_host_can_correct_auction_assignment_and_task(self):
         c = self.active("auction")
         self.game.submit(self.p1["token"], c["id"], 10)

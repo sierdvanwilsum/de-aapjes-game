@@ -13,7 +13,10 @@ for(const kind of Object.keys(fieldDefs)) fieldDefs[kind].push(
   ['reward_second','Beloning tweede plaats (optioneel)','textarea'],
   ['reward_third','Beloning derde plaats (optioneel)','textarea'],
   ['penalty_last','Straf of challenge verliezer','textarea'],
-  ['other_consequences','Andere consequenties / alcoholvrij alternatief','textarea']
+  ['other_consequences','Andere consequenties / alcoholvrij alternatief','textarea'],
+  ['bonus_points_first','Extra virtuele punten winnaar','number'],
+  ['bonus_points_second','Extra virtuele punten tweede plaats','number'],
+  ['bonus_points_third','Extra virtuele punten derde plaats','number']
 );
 rules.perfect20 = 'Stop de verborgen klok zo dicht mogelijk bij 20 seconden. Er verschijnt geen lopende tijd. Na 35 seconden volgt een time-out.';
 rules.higherlower = 'Vergelijk het nieuwe account met het bekende account. Een goed antwoord telt mee voor je totaalscore. Een fout antwoord verbreekt je streak, maar je gaat door naar de volgende vraag. De meeste goede antwoorden winnen; bij een gelijk aantal beslist de hoogste streak.';
@@ -32,8 +35,13 @@ const gameGoals = {
 rules.higherlower='Je krijgt twee accounts te zien. Van het eerste weet je het aantal volgers. Kies of het volgende account meer of minder volgers heeft. Een fout antwoord zet je huidige streak op nul; je hoogste streak blijft staan. Je hebt tien seconden per vraag.';
 window.renderIntro = function(c) {
   const challenge=c.kind==='rebus'?'De rebus verschijnt pas na de gezamenlijke aftelling.':c.kind==='higherlower'?'Speel alle vergelijkingen zelfstandig in dezelfde volgorde.':c.kind==='geo'?'Bekijk het beeld op de tv; daarna start de host de kaart.':c.kind==='auction'?c.content.text:c.kind==='closest'?'De vraag verschijnt bij de start.':gameGoals[c.kind];
-  const reward=c.content.reward_first||'Competitiepunten voor de beste spelers.';
-  const penalty=c.content.penalty_last|| (c.kind==='auction'?c.content.text:'Geen extra straf ingesteld.');
+  const rewardParts=[];
+  for(const [label,textField,pointsField] of [['Winnaar','reward_first','bonus_points_first'],['Tweede','reward_second','bonus_points_second'],['Derde','reward_third','bonus_points_third']]) {
+    const parts=[c.content[textField],Number(c.content[pointsField])>0?`+${Number(c.content[pointsField]).toLocaleString('nl-NL')} virtuele punten`:null].filter(Boolean);
+    if(parts.length) rewardParts.push(`${label}: ${parts.join(' en ')}`);
+  }
+  const reward=rewardParts.join(' · ')||'Competitiepunten voor de beste spelers.';
+  const penalty=[c.content.penalty_last|| (c.kind==='auction'?c.content.text:'Geen extra straf ingesteld.'),c.content.other_consequences].filter(Boolean).join(' · ');
   return `${roundHead(c)}<section class="card wine game-guide"><div class="guide-block"><div class="eyebrow">Speluitleg</div><p>${esc(gameGoals[c.kind])}</p></div><div class="guide-block"><div class="eyebrow">Spelregels</div><p>${esc(rules[c.kind])}</p></div><div class="guide-block"><div class="eyebrow">Opdracht / challenge</div><p>${esc(challenge)}</p></div><div class="guide-block"><div class="eyebrow">Beloning</div><p>${esc(reward)}</p></div><div class="guide-block"><div class="eyebrow">Straf</div><p>${esc(penalty)}</p></div><p class="muted">${c.auto_intro?'Het spel begint vanzelf. Leg je telefoon klaar.':'Wacht tot de host de ronde start.'}</p></section>`;
 };
 rules.geo = 'Bekijk eerst samen het beeld op de tv. Pas als de host de gokfase start, verschijnt de kaart op je telefoon en begint de timer. Acht locaties vormen samen één spel; de totale afstand telt.';
@@ -308,10 +316,11 @@ window.adminContent = function() {
     const matchNote=draft?.needs_match?'<div class="note">De koppeling tussen deze video en het adres is nog onzeker. Bekijk de video en klik pas na controle op <strong>Bevestig videokoppeling</strong>. Tot dan wordt deze locatie niet gespeeld. <button type="button" class="btn secondary small" data-action="confirm-geo-match">Bevestig videokoppeling</button></div>':'';
     const enabled=draft?.enabled!==false;
     const controls=`<div class="card"><h2 class="section-title">Deze locatie spelen?</h2><p>${enabled?'Deze locatie is ingeschakeld.':'Deze locatie wordt overgeslagen.'}</p><div class="button-row"><button type="button" class="btn secondary" data-action="toggle-geo-enabled">${enabled?'Uitschakelen':'Inschakelen'}</button><button type="button" class="btn secondary" data-action="move-geo-up" ${selectedIndex===0?'disabled':''}>↑ Eerder spelen</button><button type="button" class="btn secondary" data-action="move-geo-down" ${selectedIndex>=state.admin.catalog.geo.length-1?'disabled':''}>↓ Later spelen</button></div><p class="muted">Klik op Bewaar om de speelstatus op te slaan. De volgordeknoppen worden direct opgeslagen.</p></div>`;
-    return `<div class="note">Upload MP4, WebM of foto's rechtstreeks naar Supabase. Bekijk het bestand en zet daarna de pin. De host start de gokfase apart.</div>${pinNote}${matchNote}${controls}${html}`;
+    return `<div class="note">Upload MP4, WebM of foto's rechtstreeks naar Supabase. Bekijk het bestand en zet daarna de pin. De host start de gokfase apart. Beloningen voor de volledige GeoGuessr-reeks stel je in bij de eerste locatie.</div>${pinNote}${matchNote}${controls}${html}`;
   }
+  if(selectedKind==='minority') return `<div class="note">Beloningen voor het hele Minority Game stel je in bij de eerste vraag.</div>${html}`;
   if(selectedKind!=='higherlower') return html;
-  return `<div class="note">De elf screenshots zijn als accountgegevens toegevoegd. De originele screenshots tonen volgeraantallen en blijven daarom verborgen tijdens het raden. Upload een apart uitgesneden profielfoto als je die vóór de onthulling wilt tonen.</div>${html}`;
+  return `<div class="note">De elf screenshots zijn als accountgegevens toegevoegd. De originele screenshots tonen volgeraantallen en blijven daarom verborgen tijdens het raden. Upload een apart uitgesneden profielfoto als je die vóór de onthulling wilt tonen. Beloningen voor de volledige Instagramreeks stel je in bij het eerste account.</div>${html}`;
 };
 
 const previousChooseSource = window.chooseSource;
@@ -340,6 +349,9 @@ window.renderResults = function(c,tv) {
     }
   }
   if(x.other_consequences) lines.push(`<p><strong>Andere consequenties of alcoholvrij alternatief:</strong> ${esc(x.other_consequences)}</p>`);
+  for(const [rank,field] of [[1,'bonus_points_first'],[2,'bonus_points_second'],[3,'bonus_points_third']]) {
+    if(Number(x[field])>0) for(const [id] of Object.entries(c.results.ranks||{}).filter(([,v])=>v.rank===rank)) lines.push(`<p><strong>${esc(nameOf(id))}:</strong> +${Number(x[field]).toLocaleString('nl-NL')} virtuele punten</p>`);
+  }
   return html+(lines.length?`<section class="card wine"><h2 class="section-title">Beloningen en opdrachten</h2>${lines.join('')}</section>`:'');
 };
 window.chooseSource = async function(field) {

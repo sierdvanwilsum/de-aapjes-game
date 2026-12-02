@@ -120,6 +120,10 @@ def validate_content(kind, item):
     def text_field(key):
         if not str(item.get(key, "")).strip():
             raise ValueError(f"Vul {key} in")
+    for field in ("bonus_points_first", "bonus_points_second", "bonus_points_third"):
+        value = item.get(field, 0) or 0
+        if not math.isfinite(float(value)) or not 0 <= float(value) <= 1000:
+            raise ValueError("Gebruik 0 tot 1000 virtuele bonuspunten")
     if kind == "auction":
         text_field("text")
     elif kind == "rebus":
@@ -276,6 +280,11 @@ class Game:
                     validate_content(kind, content)
                     self.s["counts"][kind] += 1
                 if series_items:
+                    reward_fields = ("reward_first", "reward_second", "reward_third", "penalty_last", "other_consequences",
+                                     "bonus_points_first", "bonus_points_second", "bonus_points_third")
+                    reward_settings = {field: options[0][field] for field in reward_fields if options[0].get(field)}
+                    for item in series_items:
+                        item.update(reward_settings)
                     content = copy.deepcopy(series_items[0])
                 if self.s["cursor"] < len(self.s["schedule"]) and kind == self.s["schedule"][self.s["cursor"]]:
                     self.s["cursor"] += 1
@@ -650,16 +659,19 @@ class Game:
                 ranks = {p["id"]: {"rank": None, "points": 0} for p in self.s["players"]}
         valid_ranks = [r["rank"] for r in ranks.values() if r["rank"] is not None]
         last_rank = max(valid_ranks) if valid_ranks else None
+        bonus_points = {}
         for p in self.s["players"]:
             r = ranks[p["id"]]
-            p["score"] = round(p["score"] + r["points"], 2)
+            bonus = float(c["content"].get({1: "bonus_points_first", 2: "bonus_points_second", 3: "bonus_points_third"}.get(r["rank"], ""), 0) or 0)
+            bonus_points[p["id"]] = bonus
+            p["score"] = round(p["score"] + r["points"] + bonus, 2)
             if r["rank"] is not None:
                 p["stats"]["positions"].append(r["rank"])
                 if r["rank"] == 1:
                     p["stats"]["wins"] += 1
                 if last_rank and last_rank > 1 and r["rank"] == last_rank:
                     p["stats"]["losses"] += 1
-        c["results"] = {"detail": detail, "ranks": ranks, "values": values}
+        c["results"] = {"detail": detail, "ranks": ranks, "values": values, "bonus_points": bonus_points}
         self._complete(c)
 
     def _finalize_series_step(self, c):
@@ -728,9 +740,12 @@ class Game:
             reverse = False
         ranks = position_points(values, self.s["settings"]["points"], reverse)
         last_rank = max((value["rank"] for value in ranks.values()), default=None)
+        bonus_points = {}
         for p in self.s["players"]:
             pid, rank = p["id"], ranks[p["id"]]
-            p["score"] = round(p["score"] + rank["points"], 2)
+            bonus = float(c["content"].get({1: "bonus_points_first", 2: "bonus_points_second", 3: "bonus_points_third"}.get(rank["rank"], ""), 0) or 0)
+            bonus_points[pid] = bonus
+            p["score"] = round(p["score"] + rank["points"] + bonus, 2)
             p["stats"]["positions"].append(rank["rank"])
             if rank["rank"] == 1:
                 p["stats"]["wins"] += 1
@@ -746,7 +761,7 @@ class Game:
                 if valid:
                     previous = p["stats"].get("geo_best")
                     p["stats"]["geo_best"] = min(min(valid), previous) if previous is not None else min(valid)
-        c["results"] = {"detail": copy.deepcopy(tally), "ranks": ranks, "values": values,
+        c["results"] = {"detail": copy.deepcopy(tally), "ranks": ranks, "values": values, "bonus_points": bonus_points,
                         "rounds": copy.deepcopy(c["rounds"])}
         self._complete(c)
 
