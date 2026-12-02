@@ -317,6 +317,8 @@ class Game:
             elif c["phase"] == "countdown":
                 self._activate(c)
             elif c["phase"] == "active":
+                if c["kind"] == "higherlower":
+                    raise ValueError("De Instagramreeks loopt automatisch per speler")
                 self._finalize(c)
             elif c["phase"] == "subresults":
                 if c["step_index"] + 1 >= c["series_total"]:
@@ -351,6 +353,61 @@ class Game:
         c["ends_at"] = c["started_at"] + duration
         if c["kind"] == "reaction":
             c["go_at"] = c["started_at"] + random.uniform(7, 12)
+        if c["kind"] == "higherlower":
+            c["ends_at"] = c["started_at"] + 12 * len(c["series_items"])
+            c["individual"] = {p["id"]: {"step": 0, "started_at": c["started_at"],
+                                          "reveal_until": None, "reveal": None, "done": False}
+                               for p in self.s["players"]}
+
+    def _higherlower_answer(self, c, player_id, guess):
+        progress = c["individual"][player_id]
+        if progress["done"] or progress["reveal_until"] is not None:
+            raise ValueError("Wacht op de volgende vraag")
+        item = c["series_items"][progress["step"]]
+        actual = "higher" if int(item["second"]["followers"]) > int(item["first"]["followers"]) else "lower"
+        correct = guess == actual
+        tally = c["aggregate"][player_id]
+        tally["streak"] = tally["streak"] + 1 if correct else 0
+        tally["best_streak"] = max(tally["best_streak"], tally["streak"])
+        tally["correct" if correct else "wrong"] += 1
+        tally["answers"].append({"guess": guess, "correct": correct, "streak": tally["streak"],
+                                  "best_streak": tally["best_streak"],
+                                  "target": item["second"].get("name") or item["second"].get("username")})
+        progress["reveal"] = {"correct": correct, "guess": guess, "followers": item["second"]["followers"],
+                              "streak": tally["streak"], "best_streak": tally["best_streak"]}
+        progress["reveal_until"] = now() + 1.5
+
+    def _tick_higherlower(self, c):
+        changed = False
+        for p in self.s["players"]:
+            progress = c["individual"][p["id"]]
+            if progress["done"]:
+                continue
+            if progress["reveal_until"] is not None:
+                if now() >= progress["reveal_until"]:
+                    if progress["step"] + 1 == len(c["series_items"]):
+                        progress["done"] = True
+                        c["submissions"][p["id"]] = True
+                    else:
+                        progress["step"] += 1
+                        progress["started_at"] = now()
+                    progress["reveal_until"] = None
+                    progress["reveal"] = None
+                    changed = True
+            elif now() >= progress["started_at"] + 10:
+                self._higherlower_answer(c, p["id"], None)
+                changed = True
+            elif p["bot"] and self.s.get("mode", "test") == "test" and now() >= progress["started_at"] + 1:
+                self._higherlower_answer(c, p["id"], self._bot_answer(c, p))
+                changed = True
+        if all(progress["done"] for progress in c["individual"].values()):
+            c["rounds"] = [{"content": copy.deepcopy(item),
+                            "detail": {pid: copy.deepcopy(c["aggregate"][pid]["answers"][index])
+                                       for pid in c["individual"]}}
+                           for index, item in enumerate(c["series_items"])]
+            self._finish_series(c)
+            changed = True
+        return changed
 
     def tick(self):
         with self.lock:
@@ -366,6 +423,8 @@ class Game:
             elif c["phase"] == "countdown" and now() >= c["ends_at"]:
                 self._activate(c)
                 changed = True
+            elif c["phase"] == "active" and c["kind"] == "higherlower":
+                changed = self._tick_higherlower(c)
             elif c["phase"] == "active":
                 if c["kind"] == "memory" and not c.get("memory_hidden") and now() >= c["started_at"] + 20:
                     c["memory_hidden"] = True
@@ -422,8 +481,18 @@ class Game:
             c = self.s["current"]
             if not p or not c or c["id"] != round_id or c["phase"] not in ("active", "tie_duel"):
                 raise ValueError("Deze inzending is niet meer geldig")
-            if int(step) != c.get("step_index", 0):
+            expected_step = c["individual"][p["id"]]["step"] if c["phase"] == "active" and c["kind"] == "higherlower" else c.get("step_index", 0)
+            if int(step) != expected_step:
                 raise ValueError("Deze vraag is al voorbij")
+            if c["phase"] == "active" and c["kind"] == "higherlower":
+                if value not in ("higher", "lower"):
+                    raise ValueError("Kies hoger of lager")
+                progress = c["individual"][p["id"]]
+                if now() >= progress["started_at"] + 10:
+                    raise ValueError("De tien seconden zijn voorbij")
+                self._higherlower_answer(c, p["id"], value)
+                self._save()
+                return {"correct": progress["reveal"]["correct"]}
             if c["phase"] == "tie_duel":
                 if p["id"] not in c["tie_ids"] or p["id"] in c["duel"]:
                     raise ValueError("Duel al gespeeld")
@@ -703,6 +772,17 @@ class Game:
             me = self.player(token)
             c = copy.deepcopy(self.s["current"])
             if c:
+                if c["kind"] == "higherlower" and c["phase"] == "active" and me and c.get("individual"):
+                    progress = c["individual"][me["id"]]
+                    c["content"] = copy.deepcopy(c["series_items"][progress["step"]])
+                    c["step_index"] = progress["step"]
+                    c["started_at"] = progress["started_at"]
+                    c["ends_at"] = progress["reveal_until"] or progress["started_at"] + 10
+                    c["individual_done"] = progress["done"]
+                    if progress["reveal"] is not None:
+                        c["my_feedback"] = copy.deepcopy(progress["reveal"])
+                        c["my_feedback"]["reveal"] = True
+                c.pop("individual", None)
                 c.pop("before_players", None)
                 c.pop("series_items", None)
                 if c["phase"] != "results":
@@ -716,7 +796,7 @@ class Game:
                         c["content"].pop("image", None)
                     if c["phase"] != "tie_prepare":
                         c["submissions"] = {me["id"]: c["submissions"].get(me["id"])} if me and me["id"] in c["submissions"] else {}
-                    if c["kind"] == "higherlower" and me and me["id"] in c["submissions"]:
+                    if c["kind"] == "higherlower" and me and me["id"] in c["submissions"] and not c.get("individual_done"):
                         first, second = c["content"]["first"], c["content"]["second"]
                         actual = "higher" if int(second["followers"]) > int(first["followers"]) else "lower"
                         c["my_feedback"] = {"correct": c["submissions"][me["id"]] == actual}
@@ -730,7 +810,8 @@ class Game:
                         c["content"].pop("image", None)
                         c["content"].pop("video", None)
                     if c["kind"] == "higherlower":
-                        c["content"]["second"].pop("followers", None)
+                        if not c.get("my_feedback", {}).get("reveal"):
+                            c["content"]["second"].pop("followers", None)
                         for side in ("first", "second"):
                             c["content"][side].pop("source_image", None)
                     if c["kind"] == "memory" and c["phase"] == "active" and now() >= c["started_at"] + 20:
@@ -850,6 +931,11 @@ class Game:
                     c["started_at"] += paused_for
                 if c["go_at"]:
                     c["go_at"] += paused_for
+                if c["kind"] == "higherlower" and c.get("individual"):
+                    for progress in c["individual"].values():
+                        progress["started_at"] += paused_for
+                        if progress["reveal_until"] is not None:
+                            progress["reveal_until"] += paused_for
             elif action == "skip":
                 if c and c["phase"] not in ("results", "awards"):
                     c["phase"] = "results"
@@ -872,7 +958,7 @@ class Game:
                     self.s["settings"]["points"] = points
                 if "timers" in settings:
                     for kind, seconds in settings["timers"].items():
-                        if kind in KINDS and kind != "perfect20" and 5 <= int(seconds) <= 300:
+                        if kind in KINDS and kind not in ("perfect20", "higherlower") and 5 <= int(seconds) <= 300:
                             if kind == "reaction" and int(seconds) < 20:
                                 raise ValueError("Reaction Battle duurt minstens 20 seconden")
                             self.s["settings"]["timers"][kind] = int(seconds)

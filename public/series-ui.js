@@ -54,6 +54,7 @@ window.renderCountdown = function(c) {
 
 const previousWaiting = window.waiting;
 window.waiting = function(c) {
+  if(c.kind==='higherlower'&&c.individual_done) return `<div class="card center"><div class="game-emoji">📸</div><h2 class="section-title">Jouw reeks is klaar</h2><p>Wacht tot iedereen klaar is. Daarna verschijnt het gezamenlijke eindklassement.</p></div>`;
   if(c.kind==='memory') return `<div class="card center"><div class="game-emoji">🧠</div><h2 class="section-title">Antwoorden bevestigd!</h2><p>Wacht op de uitslag.</p>${memoryMeta(c)}</div>`;
   if(c.kind==='reaction') {
     const falseStart=c.submissions?.[state.me]?.false;
@@ -125,6 +126,7 @@ function memoryMeta(c) {
 const previousRenderActive = window.renderActive;
 window.renderActive = function(c, me) {
   if(c.phase==='tie_duel') return previousRenderActive(c, me);
+  if(c.kind==='higherlower'&&c.my_feedback?.reveal) return `${roundHead(c)}<section class="card wine center">${feedbackBanner(c.my_feedback.correct,c.my_feedback.correct?'Goed geraden!':'Fout geraden',`Huidige streak: ${c.my_feedback.streak} · hoogste streak: ${c.my_feedback.best_streak}`)}${renderVersus(c.content,true)}<p>Volgende account verschijnt vanzelf...</p></section>`;
   const answered=Object.prototype.hasOwnProperty.call(c.submissions,me.id);
   if(answered) return `${roundHead(c)}${waiting(c)}`;
   if(c.kind==='perfect20') return `${roundHead(c)}<section class="card center blind-timer"><div class="eyebrow">Vertrouw op je gevoel</div><div class="blind-orbit" aria-hidden="true">⏱️</div><div class="eyebrow" data-go-message>${Date.now()/1000+serverOffset<c.started_at?'Klaar voor GO...':'GO!'}</div><button class="stop-button" data-action="stop20" ${Date.now()/1000+serverOffset<c.started_at?'disabled':''}>STOP</button><p class="muted">De tijd wordt pas na afloop onthuld.</p></section>`;
@@ -140,7 +142,7 @@ window.renderActive = function(c, me) {
 const previousTVActive = window.renderTVActive;
 window.renderTVActive = function(c) {
   if(c.kind==='minority') return `${roundHead(c)}${liveMeta(c)}<section class="card wine center"><p class="prompt small-prompt">${esc(c.content.question)}</p>${minorityPair(c.content)}<p class="muted">Kies op je telefoon welke optie de kleinste groep krijgt.</p></section>`;
-  if(c.kind==='higherlower') {const first=esc(accountName(c.content.first)),second=esc(accountName(c.content.second));return `${roundHead(c)}${liveMeta(c)}<section class="card wine center"><p class="prompt small-prompt">Heeft <strong>${second}</strong> meer of minder volgers dan <strong>${first}</strong>?</p>${renderVersus(c.content,false)}<p class="muted">Kies MEER of MINDER op je eigen spelerpagina.</p></section>`;}
+  if(c.kind==='higherlower') return `${roundHead(c)}<section class="card wine center"><h2 class="section-title">Iedereen speelt zijn eigen Instagramreeks</h2><p>${c.submitted_count}/${c.total_count} spelers klaar. Het gezamenlijke klassement verschijnt wanneer iedereen klaar is.</p></section>`;
   if(c.kind==='perfect20'&&c.phase==='active') return `${roundHead(c)}<section class="card wine center blind-tv"><div class="blind-orbit" aria-hidden="true">⏱️</div><p class="prompt small-prompt">Iedereen volgt zijn eigen verborgen klok.</p><p class="muted">De tijden blijven geheim tot de onthulling.</p></section>`;
   if(c.kind==='reaction') return `${roundHead(c)}<section class="card wine center">${liveMeta(c)}<div class="big-tap reaction-tv">WACHT OP GROEN</div><p class="muted">Wacht op groen en tik dan zo snel mogelijk op je telefoon.</p></section>`;
   if(c.kind==='memory') return `${roundHead(c)}${memoryMeta(c)}<section class="card wine"><div id="memory-items" class="memory-grid">${memoryCards(c.content)}</div><div id="memory-answer" class="hidden center"><h2 class="section-title">Woorden verdwenen!</h2><p>Vul nu zoveel mogelijk woorden in op je telefoon.</p></div></section>`;
@@ -351,7 +353,7 @@ window.chooseSource = async function(field) {
     overlay.innerHTML=`<div class="source-dialog card" role="dialog" aria-modal="true" aria-label="Kies locatiebestand"><div class="source-heading"><div><div class="eyebrow">Bronmateriaal · locaties</div><h2 class="section-title">Kies een ${field==='video'?'video':'foto'}</h2><p class="muted">Bestanden uit bronmateriaal/locaties</p></div><button class="btn secondary small" data-close-source>Sluiten</button></div>${files.length?`<div class="source-grid">${files.map(locationSourceTile).join('')}</div>`:`<p class="note">Nog geen ${field==='video'?'MP4-, M4V- of WebM-video’s':'foto’s'} in bronmateriaal/locaties. Zet je bestand daar neer en open deze kiezer opnieuw.</p>`}</div>`;
     overlay.addEventListener('click',event=>{
       const choice=event.target.closest('[data-source-url]');
-      if(choice){setPath(draft,field,choice.dataset.sourceUrl);const input=document.querySelector(`[data-field="${field}"]`);if(input)input.value=choice.dataset.sourceUrl;overlay.remove();notify('Locatiebestand gekozen. Klik op Bewaar wijzigingen.');}
+      if(choice){setPath(draft,field,choice.dataset.sourceUrl.split('?')[0]);const input=document.querySelector(`[data-field="${field}"]`);if(input)input.value=choice.dataset.sourceUrl.split('?')[0];overlay.remove();notify('Locatiebestand gekozen. Klik op Bewaar wijzigingen.');}
       else if(event.target===overlay||event.target.closest('[data-close-source]'))overlay.remove();
     });
     document.body.appendChild(overlay);

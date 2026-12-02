@@ -235,21 +235,22 @@ class handler(BaseHTTPRequestHandler):
                 if kind not in ("instagram", "geo"):
                     raise APIError("Onbekend bronmateriaal")
                 prefixes = (
-                    ("/bronmateriaal/locaties/",)
+                    ("/bronmateriaal/locaties/", "/uploads/")
                     if kind == "geo"
-                    else ("/bronmateriaal/instagram/",)
+                    else ("/bronmateriaal/instagram/", "/uploads/")
                 )
                 urls = set()
-                for items in game.s["catalog"].values():
-                    for item in items:
-                        for value in self._strings(item):
-                            if value.startswith(prefixes):
-                                urls.add(value)
+                catalog_kind = "geo" if kind == "geo" else "higherlower"
+                for item in game.s["catalog"][catalog_kind]:
+                    for value in self._strings(item):
+                        if value.startswith(prefixes):
+                            urls.add(value.split("?", 1)[0])
                 self._json(
                     {
                         "files": [
                             {
                                 "name": url.rsplit("/", 1)[-1],
+                                "type": "video/mp4" if url.lower().endswith(".m4v") else (mimetypes.guess_type(url)[0] or "application/octet-stream"),
                                 "url": url + ("&" if "?" in url else "?") + "token=" + quote(token, safe=""),
                             }
                             for url in sorted(urls)

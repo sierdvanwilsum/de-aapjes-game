@@ -152,7 +152,17 @@ class RulesTests(unittest.TestCase):
                 self.game.submit(self.p2["token"], c["id"], b)
                 self.assertEqual(c["phase"], "results")
                 self.assertIsNotNone(c["results"])
-        for kind in ("higherlower", "minority", "geo"):
+        c = self.active("higherlower")
+        for step, item in enumerate(c["series_items"]):
+            correct = "higher" if item["second"]["followers"] > item["first"]["followers"] else "lower"
+            self.game.submit(self.p1["token"], c["id"], correct, step)
+            self.game.submit(self.p2["token"], c["id"], "lower" if correct == "higher" else "higher", step)
+            for progress in c["individual"].values():
+                progress["reveal_until"] = 0
+            self.game.tick()
+        self.assertEqual(c["phase"], "results")
+        self.assertEqual(len(c["results"]["rounds"]), c["series_total"])
+        for kind in ("minority", "geo"):
             with self.subTest(kind=kind):
                 c = self.active(kind)
                 for step in range(c["series_total"]):
@@ -162,10 +172,7 @@ class RulesTests(unittest.TestCase):
                         self.game.advance()
                         if kind == "geo":
                             self.game.advance()
-                    if kind == "higherlower":
-                        correct = "higher" if c["content"]["second"]["followers"] > c["content"]["first"]["followers"] else "lower"
-                        a, b = correct, "lower" if correct == "higher" else "higher"
-                    elif kind == "minority":
+                    if kind == "minority":
                         a, b = 0, 1
                     else:
                         a = {"lat": c["content"]["lat"], "lng": c["content"]["lng"]}

@@ -141,5 +141,5 @@ CATALOG["geo"] = merge_personal_geo(CATALOG["geo"])
 
 TEST_NAMES = ["Sem", "Milan", "Bram", "Jurre", "Daan", "Niek", "Cas", "Timo", "Luuk"]
 
-DEFAULT_TIMERS = {"auction": 30, "perfect20": 35, "rebus": 40, "higherlower": 20,
+DEFAULT_TIMERS = {"auction": 30, "perfect20": 35, "rebus": 40, "higherlower": 10,
                   "reaction": 25, "memory": 80, "closest": 30, "minority": 25, "geo": 40}

@@ -165,19 +165,19 @@ class SeriesTests(unittest.TestCase):
         c = self.begin("higherlower")
         starting_scores = [p["score"] for p in self.game.s["players"]]
         for step in range(c["series_total"]):
-            if step:
-                self.next_question()
-            actual = "higher" if c["content"]["second"]["followers"] > c["content"]["first"]["followers"] else "lower"
+            actual = "higher" if c["series_items"][step]["second"]["followers"] > c["series_items"][step]["first"]["followers"] else "lower"
             wrong = "lower" if actual == "higher" else "higher"
             for index, person in enumerate(self.people):
                 choice = actual if index == 0 and step != 2 else wrong
                 self.game.submit(person["token"], c["id"], choice, step)
             self.assertEqual([p["score"] for p in self.game.s["players"]], starting_scores)
+            for progress in c["individual"].values():
+                progress["reveal_until"] = 0
+            self.game.tick()
             if step == 2:
                 self.assertEqual(c["aggregate"][self.people[0]["id"]]["streak"], 0)
             if step == 3:
                 self.assertEqual(c["aggregate"][self.people[0]["id"]]["streak"], 1)
-        self.game.advance()
         self.assertEqual(c["phase"], "results")
         self.assertEqual(len(self.game.s["history"]), 1)
         self.assertEqual(c["results"]["detail"][self.people[0]["id"]]["wrong"], 1)
@@ -187,14 +187,14 @@ class SeriesTests(unittest.TestCase):
     def test_higher_lower_total_correct_beats_longer_streak(self):
         c = self.begin("higherlower")
         for step in range(c["series_total"]):
-            if step:
-                self.next_question()
-            actual = "higher" if c["content"]["second"]["followers"] > c["content"]["first"]["followers"] else "lower"
+            actual = "higher" if c["series_items"][step]["second"]["followers"] > c["series_items"][step]["first"]["followers"] else "lower"
             wrong = "lower" if actual == "higher" else "higher"
             # A heeft zes goed, maar nooit een streak boven twee. B heeft vijf goed op rij.
             for person, good in zip(self.people, (step in (0, 1, 3, 4, 6, 8), step < 5, False)):
                 self.game.submit(person["token"], c["id"], actual if good else wrong, step)
-        self.game.advance()
+            for progress in c["individual"].values():
+                progress["reveal_until"] = 0
+            self.game.tick()
         a, b = self.people[:2]
         self.assertEqual(c["results"]["detail"][a["id"]]["correct"], 6)
         self.assertEqual(c["results"]["detail"][b["id"]]["best_streak"], 5)
@@ -210,12 +210,28 @@ class SeriesTests(unittest.TestCase):
         wrong_result = self.game.submit(self.people[1]["token"], c["id"], wrong, 0)
         self.assertEqual(good_result, {"correct": True})
         self.assertEqual(wrong_result, {"correct": False})
-        self.assertEqual(self.game.public_state(self.people[0]["token"])["current"]["my_feedback"], {"correct": True})
-        self.assertEqual(self.game.public_state(self.people[1]["token"])["current"]["my_feedback"], {"correct": False})
+        self.assertTrue(self.game.public_state(self.people[0]["token"])["current"]["my_feedback"]["correct"])
+        self.assertFalse(self.game.public_state(self.people[1]["token"])["current"]["my_feedback"]["correct"])
         other_view = self.game.public_state(self.people[2]["token"])["current"]
         self.assertEqual(other_view["submissions"], {})
         self.assertNotIn("my_feedback", other_view)
         self.assertNotIn("followers", other_view["content"]["second"])
+
+    def test_higher_lower_players_advance_independently_and_timeout_counts_wrong(self):
+        c = self.begin("higherlower")
+        first = c["series_items"][0]
+        correct = "higher" if first["second"]["followers"] > first["first"]["followers"] else "lower"
+        a, b = self.people[:2]
+        self.game.submit(a["token"], c["id"], correct, 0)
+        c["individual"][a["id"]]["reveal_until"] = 0
+        c["individual"][b["id"]]["started_at"] = now() - 11
+        self.game.tick()
+        self.assertEqual(c["individual"][a["id"]]["step"], 1)
+        self.assertEqual(c["individual"][b["id"]]["step"], 0)
+        self.assertEqual(c["aggregate"][b["id"]]["wrong"], 1)
+        self.assertEqual(self.game.public_state(a["token"])["current"]["step_index"], 1)
+        self.assertEqual(self.game.public_state(b["token"])["current"]["step_index"], 0)
+        self.assertNotIn("followers", self.game.public_state(a["token"])["current"]["content"]["second"])
 
     def test_minority_six_questions_count_once(self):
         self.assertEqual([tuple(item["options"]) for item in CATALOG["minority"]], [

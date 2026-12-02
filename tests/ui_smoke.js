@@ -44,7 +44,7 @@ for(const screen of ['player','tv']) {
       assert(!app.renderActive(c,p1).includes('361'),'Volgers van tweede account gelekt');
       assert(app.renderActive(c,p1).includes('data-choice="higher"'),'Speler kan niet Higher kiezen');
       assert(app.renderActive(c,p1).includes('Goos heeft MEER dan Rijk'),'Vergelijking op telefoon onduidelijk');
-      assert(app.renderTVActive(c).includes('Goos</strong> meer of minder volgers dan <strong>Rijk'),'Vergelijking op tv onduidelijk');
+      assert(app.renderTVActive(c).includes('Iedereen speelt zijn eigen Instagramreeks'),'TV moet individuele voortgang tonen');
     }
     if(kind==='geo') {
       c.content.video='/bronmateriaal/locaties/test.mp4';

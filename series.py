@@ -29,7 +29,8 @@ def higherlower_sequence(accounts):
             ordered.append(valid[right]); right -= 1
     gaps = [abs(int(b["followers"]) - int(a["followers"])) for a, b in zip(ordered, ordered[1:])]
     assert all(a > b for a, b in zip(gaps, gaps[1:])), gaps
-    return [{"title": "Volgersduel", "first": deepcopy(a), "second": deepcopy(b),
+    rewards = {key: accounts[0][key] for key in ("reward_first", "reward_second", "reward_third", "penalty_last", "other_consequences") if accounts[0].get(key)}
+    return [{"title": "Volgersduel", **rewards, "first": deepcopy(a), "second": deepcopy(b),
              "difficulty_gap": gap} for a, b, gap in zip(ordered, ordered[1:], gaps)]
 
 def normalized(value):

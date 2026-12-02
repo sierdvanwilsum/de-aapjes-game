@@ -1,6 +1,12 @@
 # DE AAPJES 🙈🙊🐒🐵 — Christmas Game Edition 2026
 
-Een lokaal te draaien partygame voor 2–12 spelers, met één tv-scherm, een beveiligde hostomgeving en telefoons voor geheime antwoorden. De standaardvolgorde bevat 30 onderdelen: 15 veilingen en 15 volledige minigames. Instagram Higher or Lower, Minority Game en GeoGuessr bevatten meerdere vragen binnen één onderdeel.
+## Werkwijze na de online test
+
+De vaste werkwijze staat in [AGENTS.md](AGENTS.md). De online spelmedia horen in de privébucket `de-aapjes-media`; het oorspronkelijke bronmateriaal blijft lokaal en wordt niet naar GitHub gepusht. `python3 -B scripts/restore_media.py` uploadt ontbrekende lokale bestanden via de online hostcode en werkt de AAPJES-catalogus bij. `python3 -B scripts/restore_media.py --verify-only` test alle catalogusmedia via de echte Vercel-URL. De hostomgeving kan daarnaast zelf foto's en video's direct naar Supabase uploaden, een locatie op de kaart zetten en de speelvolgorde en actieve locaties beheren.
+
+De host kan met **START KERSTDINER** een schone definitieve sessie starten. Testresultaten, spelers en bots worden daarbij gewist; vragen, media en instellingen blijven bewaard. De definitieve sessie heeft maximaal tien echte spelers. Instagram Higher or Lower verloopt voor iedere speler automatisch met tien seconden per vraag; het gezamenlijke klassement verschijnt wanneer iedereen klaar is.
+
+Een lokaal te draaien partygame voor 2–10 spelers, met één tv-scherm, een beveiligde hostomgeving en telefoons voor geheime antwoorden. De standaardvolgorde bevat 30 onderdelen: 15 veilingen en 15 volledige minigames. Instagram Higher or Lower, Minority Game en GeoGuessr bevatten meerdere vragen binnen één onderdeel.
 
 ## Snel starten
 
@@ -55,7 +61,7 @@ Stop de server met `Ctrl+C`. De voortgang blijft bewaard in `runtime/game.sqlite
 
 **Testmodus:** de knop **Vul aan met 9 testspelers** voegt fictieve bots toe. Zij antwoorden automatisch, zodat de host alle rondes alleen kan bekijken. Voor een echte sessie start je daarna een nieuwe speelsessie. Handmatig toegevoegde spelers reserveren een naam en kunnen die via de deelnamelink claimen.
 
-**Een minigame direct testen:** open **Overzicht**, kies onder **Kies zelf het volgende spel** een spel en klik **Start geselecteerd spel**. Klik op **Start countdown**; speel op je telefoon mee of laat de testspelers antwoorden. Bij de uitslag blijft het scherm staan. Voor Instagram, Minority en GeoGuessr klik je na elke vraag op **Volgende vraag** en pas na de laatste op **Onthul eindklassement**. Opnieuw spelen en een nieuwe sessie wijzigen officiële scores; gebruik de testmodus voordat je de echte avond begint.
+**Een minigame direct testen:** open **Overzicht**, kies onder **Kies zelf het volgende spel** een spel en klik **Start geselecteerd spel**. Klik op **Start countdown**; speel op je telefoon mee of laat de testspelers antwoorden. Bij de uitslag blijft het scherm staan. Instagram gaat na de start per speler automatisch door tot iedereen klaar is. Voor Minority en GeoGuessr klik je na elke vraag op **Volgende vraag** en pas na de laatste op **Onthul eindklassement**. Opnieuw spelen en een nieuwe sessie wijzigen officiële scores; gebruik de testmodus voordat je de echte avond begint.
 
 **GeoGuessr met video en geluid:** de tv toont eerst de video of foto. Spelers zien op hun telefoon alleen dat ze naar de tv moeten kijken; de goktimer loopt nog niet. Klik **Speel met geluid** op de tv-regiepagina. Beeld en een afzonderlijk AAC-audiospoor starten samen; gebruik de zichtbare knoppen voor pauze, opnieuw afspelen en volume. De zeven aangeleverde video’s hebben een eigen M4A-audiobestand in `bronmateriaal/locaties/audio/`. Voor nieuwe MP4- en M4V-bestanden in `bronmateriaal/locaties/` of via de host-upload maakt de server op macOS automatisch zo’n audiobestand bij de eerste afspeelbeurt. Daarna klik je **Start gokfase op telefoons**. Na de korte aftelling verschijnt de kaart op de telefoons en begint de ingestelde timer. Onder **Extra regie en instellingen** kun je **Test tv-geluid** gebruiken om de geluidsuitvoer van je laptop en televisie te controleren.
 
