@@ -1,0 +1,65 @@
+[
+  {
+    "beschrijving": "Koelkast op balkon",
+    "video": "/bronmateriaal/locaties/A18EB9DF-6254-46BD-B7B0-C5CC3ECF65D1.m4v",
+    "adres": "Van der Pekstraat 100-1, Amsterdam",
+    "match": "duidelijk",
+    "lat": 52.3898094,
+    "lng": 4.91064764,
+    "coordinatenbron": "PDOK Locatieserver, Van der Pekstraat 100-1, 1031EG Amsterdam"
+  },
+  {
+    "beschrijving": "Jongen op stoel voor tent",
+    "video": "/bronmateriaal/locaties/B0436CC1-4D12-49A3-9692-CAAD3FAECBA0.MP4",
+    "adres": "Spijkweg 30, 8256 RJ Biddinghuizen",
+    "match": "duidelijk",
+    "lat": 52.4401351,
+    "lng": 5.7674905,
+    "coordinatenbron": "https://www.coordinatenbepalen.nl/coordinates/1737513-biddinghuizen-8256rj-spijkweg-30"
+  },
+  {
+    "beschrijving": "Dansende kinderen op trap",
+    "video": "/bronmateriaal/locaties/CBFC767A-DC51-4BFA-B62F-818BB7E062D2.m4v",
+    "adres": "Fazantenlaan 18, Bergen aan Zee",
+    "match": "duidelijk",
+    "lat": 52.66497719,
+    "lng": 4.6371113,
+    "coordinatenbron": "PDOK Locatieserver, Fazantenlaan 18, 1865BN Bergen aan Zee"
+  },
+  {
+    "beschrijving": "Jongen in wit shirt op bed",
+    "video": "/bronmateriaal/locaties/F98CFD67-8AEF-42DC-8918-CE0378B6F5CD.MP4",
+    "adres": "Carrer de son Duran, Polígono 1, Parcela 39, 07340 Alaró, Mallorca, Spanje",
+    "match": "duidelijk",
+    "lat": null,
+    "lng": null,
+    "kaartcentrum": [39.70667, 2.79083]
+  },
+  {
+    "beschrijving": "Caption: luister dit aub",
+    "video": "/bronmateriaal/locaties/copy_3AFFE877-F979-4E00-A95E-B1D809DB85D1.m4v",
+    "adres": "Van der Pekstraat 100-1, Amsterdam",
+    "match": "duidelijk",
+    "lat": 52.3898094,
+    "lng": 4.91064764,
+    "coordinatenbron": "PDOK Locatieserver, Van der Pekstraat 100-1, 1031EG Amsterdam"
+  },
+  {
+    "beschrijving": "Tafeltje met scherven, video van circa 15 seconden",
+    "video": "/bronmateriaal/locaties/copy_47D513A1-88C1-42AF-BC49-26F8CDF52FA2.m4v",
+    "adres": "Herenweg 144A, Wilnis",
+    "match": "door gebruiker bevestigd",
+    "lat": 52.19724551,
+    "lng": 4.88924872,
+    "coordinatenbron": "PDOK Locatieserver, Herenweg 144A, 3648CN Wilnis"
+  },
+  {
+    "beschrijving": "Caption: Recap",
+    "video": "/bronmateriaal/locaties/copy_88162C3B-9ACB-4870-90A1-ED25C6A6C4A5.m4v",
+    "adres": "Basisweg 63, Amsterdam (Lofi)",
+    "match": "duidelijk",
+    "lat": 52.39125462,
+    "lng": 4.82422186,
+    "coordinatenbron": "PDOK Locatieserver, Basisweg 63, 1043AN Amsterdam"
+  }
+]
