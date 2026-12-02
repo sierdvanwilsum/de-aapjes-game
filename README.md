@@ -31,6 +31,7 @@ Vercel projectinstellingen:
 - Build Command: `echo 'Preparing static web output'` (zorgt dat Vercel de bestaande frontendbestanden als output publiceert).
 - Output Directory: `web` (staat in `vercel.json`).
 - Installeer dependencies uit `requirements.txt`.
+- `.vercelignore` sluit de lokale SQLite/SSE-server `server.py` uit; de online API staat uitsluitend in `api/`.
 - Stel voor Production én Preview `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY` en een zelfgekozen sterke `HOST_PIN` in. `SUPABASE_SERVICE_ROLE_KEY` is strikt server-side en mag nooit `NEXT_PUBLIC_*` heten of in frontendbestanden/repository staan.
 - De Vercel-functies geven een hostcode-login, QR-link en roomcode; spelers hoeven geen account te maken.
 
