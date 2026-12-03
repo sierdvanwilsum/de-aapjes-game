@@ -3,10 +3,18 @@ const localGeoFiles = new Map();
 let localGeoFolder = '';
 let localGeoVersion = 0;
 const geoFileType = name => /\.(mp4|m4v|mov|webm|ogv)$/i.test(name) ? 'video' : /\.(jpe?g|png|webp|gif|heic|avif)$/i.test(name) ? 'image' : '';
+function findLocalGeo(name) {
+  if(!name)return null;
+  if(localGeoFiles.has(name))return {key:name,entry:localGeoFiles.get(name)};
+  const basename=name.replace(/\\/g,'/').split('/').pop().toLocaleLowerCase();
+  const matches=[...localGeoFiles].filter(([path])=>path.replace(/\\/g,'/').split('/').pop().toLocaleLowerCase()===basename);
+  return matches.length===1?{key:matches[0][0],entry:matches[0][1]}:null;
+}
 function renderLocalGeoPanel() {
   const items=state?.admin?.catalog?.geo||[];
   const files=[...localGeoFiles.keys()];
-  return `<details id="local-geo-panel" class="control-extra" data-catalog-key="${encodeURIComponent(JSON.stringify(items.map(x=>[x.local_file,x.location,x.lat,x.lng]))+files.join('|'))}"><summary>📁 Lokale GeoGuessr-media · ${esc(localGeoFolder||'geen map geselecteerd')}</summary><p class="muted">Kies de map op deze laptop. Alleen bestandsnaam, locatie en pin worden opgeslagen; bestanden blijven lokaal.</p><button class="btn secondary small" data-action="select-local-geo">Selecteer lokale mediamap</button> <button class="btn secondary small" data-action="check-local-geo">Controleer alle bestanden</button> <button class="btn secondary small" data-action="fullscreen-control">Volledig scherm</button><div class="local-geo-items">${items.map((item,i)=>`<div class="local-geo-item"><strong>${i+1}. ${esc(item.title||item.location||'Locatie')}</strong><select data-local-geo-file="${i}"><option value="">${item.local_file?'⚠️ Ontbreekt: '+esc(item.local_file):'Gebruik bestaande online media'}</option>${files.map(file=>`<option value="${esc(file)}" ${item.local_file===file?'selected':''}>${esc(file)}</option>`).join('')}</select><input data-local-geo-location="${i}" aria-label="Locatienaam" placeholder="Locatienaam" value="${esc(item.location||'')}"><div class="local-geo-coords"><input data-local-geo-lat="${i}" type="number" step="any" aria-label="Breedtegraad" placeholder="Breedtegraad" value="${esc(item.lat??'')}"><input data-local-geo-lng="${i}" type="number" step="any" aria-label="Lengtegraad" placeholder="Lengtegraad" value="${esc(item.lng??'')}"></div><button class="btn secondary small" data-action="save-local-geo" data-index="${i}">Bewaar koppeling en pin</button><div class="button-row"><button class="btn secondary small" data-action="move-local-geo" data-index="${i}" data-direction="-1" ${i===0?'disabled':''}>↑ Eerder</button><button class="btn secondary small" data-action="move-local-geo" data-index="${i}" data-direction="1" ${i===items.length-1?'disabled':''}>↓ Later</button></div></div>`).join('')}</div></details>`;
+  const mapped=items.filter(item=>item.enabled!==false&&item.local_file),found=mapped.filter(item=>findLocalGeo(item.local_file)).length;
+  return `<details id="local-geo-panel" class="control-extra" data-catalog-key="${encodeURIComponent(JSON.stringify(items.map(x=>[x.local_file,x.location,x.lat,x.lng]))+files.join('|'))}"><summary>📁 Lokale GeoGuessr-media · ${localGeoFolder?`${found}/${mapped.length} gekoppeld · ${esc(localGeoFolder)}`:'selecteer je map'}</summary><p class="muted">Kies via Finder de map ‘foto's voor aajes game’ of direct ‘Videos geoguesser’. Bestaande koppelingen worden automatisch herkend; opnieuw bewaren is niet nodig. Alleen bestandsnamen en locaties staan online. Video's blijven op je laptop.</p><button class="btn secondary small" data-action="select-local-geo">Selecteer lokale mediamap</button> <button class="btn secondary small" data-action="check-local-geo">Controleer alle bestanden</button> <button class="btn secondary small" data-action="fullscreen-control">Volledig scherm</button><div class="local-geo-items">${items.map((item,i)=>{const match=findLocalGeo(item.local_file),saved=item.local_file||'',unlisted=saved&&!files.includes(saved);return `<div class="local-geo-item"><strong>${i+1}. ${esc(item.title||item.location||'Locatie')}</strong><small>${!saved?'Online media':match?`✅ Lokaal gevonden: ${esc(match.key)}`:`⚠️ Bestand niet gevonden: ${esc(saved)}`}</small><select data-local-geo-file="${i}"><option value="" ${!saved?'selected':''}>Gebruik bestaande online media</option>${unlisted?`<option value="${esc(saved)}" selected>${esc(saved)} · opgeslagen koppeling</option>`:''}${files.map(file=>`<option value="${esc(file)}" ${saved===file?'selected':''}>${esc(file)}</option>`).join('')}</select><input data-local-geo-location="${i}" aria-label="Locatienaam" placeholder="Locatienaam" value="${esc(item.location||'')}"><div class="local-geo-coords"><input data-local-geo-lat="${i}" type="number" step="any" aria-label="Breedtegraad" placeholder="Breedtegraad" value="${esc(item.lat??'')}"><input data-local-geo-lng="${i}" type="number" step="any" aria-label="Lengtegraad" placeholder="Lengtegraad" value="${esc(item.lng??'')}"></div><button class="btn secondary small" data-action="save-local-geo" data-index="${i}">Bewaar koppeling en pin</button><div class="button-row"><button class="btn secondary small" data-action="move-local-geo" data-index="${i}" data-direction="-1" ${i===0?'disabled':''}>↑ Eerder</button><button class="btn secondary small" data-action="move-local-geo" data-index="${i}" data-direction="1" ${i===items.length-1?'disabled':''}>↓ Later</button></div></div>`}).join('')}</div></details>`;
 }
 async function selectLocalGeoFolder() {
   const loaded=[];
@@ -16,7 +24,7 @@ async function selectLocalGeoFolder() {
     async function walk(dir,prefix='') {for await(const [name,entry] of dir.entries()) {if(entry.kind==='directory')await walk(entry,prefix+name+'/');else if(geoFileType(name))loaded.push([prefix+name,await entry.getFile()]);}}
     await walk(handle);
   } else {
-    const input=document.createElement('input');input.type='file';input.webkitdirectory=true;input.multiple=true;input.accept='image/*,video/*';
+    const input=document.createElement('input');input.type='file';input.webkitdirectory=true;input.multiple=true;
     const chosen=await new Promise(resolve=>{input.onchange=()=>resolve([...input.files]);input.oncancel=()=>resolve([]);input.click();});
     if(!chosen.length)return;
     localGeoFolder=chosen[0].webkitRelativePath.split('/')[0]||'Lokale map';
@@ -26,13 +34,15 @@ async function selectLocalGeoFolder() {
   localGeoFiles.clear();
   for(const [name,file] of loaded)localGeoFiles.set(name,{file,url:URL.createObjectURL(file)});
   localGeoVersion++;
-  notify(`${loaded.length} foto's en video's gevonden in ${localGeoFolder}`);render();
+  const mapped=state?.admin?.catalog?.geo?.filter(item=>item.enabled!==false&&item.local_file)||[];
+  const found=mapped.filter(item=>findLocalGeo(item.local_file)).length;
+  notify(`${loaded.length} bestanden gevonden · ${found}/${mapped.length} video's gekoppeld`);render();
 }
 async function checkLocalGeoFiles(items) {
   const errors=[];
   for(const [index,item] of items.entries()) {
     if(item.enabled===false||!item.local_file)continue;
-    const entry=localGeoFiles.get(item.local_file),type=geoFileType(item.local_file);
+    const entry=findLocalGeo(item.local_file)?.entry,type=geoFileType(item.local_file);
     if(!entry||!type){errors.push(`${index+1}. ${item.local_file}: bestand ontbreekt`);continue;}
     if(!Number.isFinite(Number(item.lat))||!Number.isFinite(Number(item.lng))||!item.location){errors.push(`${index+1}. ${item.local_file}: locatie of pin ontbreekt`);continue;}
     const media=document.createElement(type==='video'?'video':'img');
@@ -187,7 +197,7 @@ window.renderVersus = function(content, reveal) {
   return `<div class="versus">${accountCard(content.first,true)}<div class="versus-mid">VS</div>${accountCard(content.second,reveal)}</div>`;
 };
 function geoMedia(content, mode='play') {
-  const local=screen==='control' && content.local_file ? localGeoFiles.get(content.local_file) : null;
+  const local=screen==='control' && content.local_file ? findLocalGeo(content.local_file)?.entry : null;
   if(screen==='control' && content.local_file) {
     if(!local) return '<div class="note">Lokaal bestand ontbreekt. Selecteer dezelfde mediamap opnieuw.</div>';
     if(geoFileType(content.local_file)==='video') return `<video class="game-photo game-video geo-preview-video" data-geo-video data-local-geo="${esc(content.local_file)}" src="${esc(local.url)}" preload="metadata" playsinline controls aria-label="Lokale locatievideo"></video>`;
@@ -203,7 +213,7 @@ function geoMedia(content, mode='play') {
 }
 function renderGeoPreview(c, tv) {
   if(!tv) return `${roundHead(c)}<section class="card wine center geo-phone-preview"><div class="game-emoji">📺</div><h2 class="section-title">Kijk naar het tv-scherm</h2><p>Bekijk de locatie eerst samen. De kaart opent pas wanneer de host de gokfase start.</p><p class="muted">De timer loopt nog niet.</p></section>`;
-  const localVideo=screen==='control' && geoFileType(c.content.local_file)==='video' && localGeoFiles.has(c.content.local_file);
+  const localVideo=screen==='control' && geoFileType(c.content.local_file)==='video' && Boolean(findLocalGeo(c.content.local_file));
   return `${roundHead(c)}<section class="card wine center geo-tv-preview"><div class="eyebrow">Eerst samen kijken · locatie ${c.step_index+1} van ${c.series_total}</div><h2 class="section-title">Waar zijn de Aapjes?</h2>${geoMedia(c.content,'preview')}${c.content.video||localVideo?'<div class="geo-media-controls"><button class="btn geo-sound-button" data-action="play-geo-video">▶ Speel met geluid</button><button class="btn secondary" data-action="pause-geo-video">⏸ Pauze</button><button class="btn secondary" data-action="restart-geo-video">↻ Opnieuw</button><label class="geo-volume">🔊 Volume <input id="geo-volume" type="range" min="0" max="100" value="100" aria-label="Videogeluid"></label><span id="geo-playback-status" role="status">Geluid staat klaar</span></div>':''}<p class="muted">Bekijk samen de video. Daarna start de host de gokfase op de telefoons; de timer loopt nu nog niet.</p></section>`;
 }
 function liveMeta(c, showCount=true) {

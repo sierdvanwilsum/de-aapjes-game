@@ -6,7 +6,7 @@ const seriesSource = read('web/series-ui.js').replace(/window\.(roundHead|render
 const documentStub = {addEventListener() {}, querySelector() {return null;}};
 function makeApp(screen) {
   return new Function('document','location','localStorage','setInterval','URLSearchParams','structuredClone', appSource+seriesSource+
-    '; return {setState: s => state=s, setContent: (kind,item) => {selectedKind=kind; draft=item;}, setContentAt: (kind,index) => {selectedKind=kind; selectedIndex=index; draft=null;}, renderField, renderActive, renderTVActive, renderIntro, renderCountdown, renderResults, renderPlayer, renderHost, renderControl, personalOutcome, adminContent, adminSettings, renderAwards, renderGeoPreview, locationSourceTile, memoryTiming};')(
+    '; return {setState: s => state=s, setContent: (kind,item) => {selectedKind=kind; draft=item;}, setContentAt: (kind,index) => {selectedKind=kind; selectedIndex=index; draft=null;}, setLocalFiles: entries => {localGeoFiles.clear();localGeoFolder="Testmap";entries.forEach(([key,url])=>localGeoFiles.set(key,{url,file:{type:"video/mp4"}}));}, findLocalGeo, renderField, renderActive, renderTVActive, renderIntro, renderCountdown, renderResults, renderPlayer, renderHost, renderControl, personalOutcome, adminContent, adminSettings, renderAwards, renderGeoPreview, locationSourceTile, memoryTiming};')(
       documentStub,{search:'?screen='+screen},{getItem(){return '';}},()=>{},class {get(){return screen;}},value=>JSON.parse(JSON.stringify(value)));
 }
 const sample=JSON.parse(read('examples/import-template.json'));
@@ -27,10 +27,17 @@ assert(lobbyRenders===1,'Ongewijzigde lobby mag niet elke seconde opnieuw navige
 lobby.receive({...lobbyState,room:'FGHIJ',revision:0});
 assert(lobbyRenders===2,'Nieuwe kamer met lagere revisie moet zichtbaar worden');
 const controlGeo=makeApp('control');
-const localRound={id:'local-geo',kind:'geo',number:1,content:{...sample.catalog.geo[0],local_file:'vakantie/locatie.mp4'},phase:'preview',step_index:0,series_total:8};
+const localRound={id:'local-geo',kind:'geo',number:1,content:{...sample.catalog.geo[0],local_file:'Videos geoguesser /locatie.mp4'},phase:'preview',step_index:0,series_total:7};
 controlGeo.setState(mkState(localRound));
 assert(controlGeo.renderControl().includes('Selecteer lokale mediamap'),'Host mist lokale mapselectie');
 assert(controlGeo.renderGeoPreview(localRound,true).includes('Lokaal bestand ontbreekt'),'Ontbrekend lokaal bestand wordt niet gemeld');
+controlGeo.setLocalFiles([['locatie.mp4','blob:lokale-video']]);
+assert(controlGeo.findLocalGeo(localRound.content.local_file)?.key==='locatie.mp4','Videomap zelf selecteren moet opgeslagen pad herkennen');
+assert(controlGeo.renderGeoPreview(localRound,true).includes('blob:lokale-video'),'Lokale video wordt na mapselectie niet getoond');
+controlGeo.setLocalFiles([['vakantie/locatie.mp4','blob:een'],['feest/locatie.mp4','blob:twee']]);
+assert(!controlGeo.findLocalGeo(localRound.content.local_file),'Dubbele bestandsnamen mogen niet automatisch worden gekoppeld');
+controlGeo.setLocalFiles(sample.catalog.geo.map((item,index)=>[item.local_file.split('/').pop(),'blob:video-'+index]));
+assert(controlGeo.renderControl().includes('7/7 gekoppeld'),"Zeven video's uit de rechtstreeks gekozen videomap moeten automatisch koppelen");
 const phoneGeo=makeApp('player');phoneGeo.setState(mkState(localRound));
 assert(!phoneGeo.renderGeoPreview(localRound,false).includes('locatie.mp4'),'Telefoon mag lokaal mediabestand niet tonen');
 let rendered=0;
