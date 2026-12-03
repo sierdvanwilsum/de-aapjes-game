@@ -2,7 +2,7 @@
 from copy import deepcopy
 from math import isfinite
 
-SERIES_KINDS = {"higherlower", "minority", "geo"}
+SERIES_KINDS = {"higherlower", "minority", "geo", "closest"}
 GEO_TIMEOUT_KM = 20040.0  # More than the greatest possible surface distance on Earth.
 
 def higherlower_sequence(accounts):

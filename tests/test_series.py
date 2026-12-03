@@ -138,16 +138,44 @@ class SeriesTests(unittest.TestCase):
     def test_rebus_keeps_wrong_attempts_secret_until_result(self):
         c = self.begin("rebus")
         self.game.submit(self.people[0]["token"], c["id"], "apenfeest")
-        self.game.submit(self.people[0]["token"], c["id"], "kerst diner")
+        self.game.submit(self.people[0]["token"], c["id"], "Bro net uit de bios #captain amarica #sival wat")
         other_view = self.game.public_state(self.people[1]["token"])["current"]
         self.assertEqual(other_view["attempts"], {self.people[1]["id"]: []})
-        self.assertNotIn("kerstdiner", json.dumps(other_view))
-        self.game.submit(self.people[1]["token"], c["id"], "kerstdiner")
+        self.assertNotIn("caption_image", json.dumps(other_view))
+        self.game.submit(self.people[1]["token"], c["id"], "BRO NET UIT DE BIOS #CAPTAIN AMARICA #SIVAL WAT")
         c["ends_at"] = now() - 1
         self.game.tick()
         attempts = c["results"]["detail"][self.people[0]["id"]]["attempts"]
         self.assertEqual([a["correct"] for a in attempts], [False, True])
-        self.assertEqual([a["value"] for a in attempts], ["apenfeest", "kerst diner"])
+        self.assertEqual([a["value"] for a in attempts], ["apenfeest", "Bro net uit de bios #captain amarica #sival wat"])
+        self.assertIn("caption_image", c["content"])
+
+    def test_closest_four_questions_count_as_one_game(self):
+        c = self.begin("closest")
+        self.assertEqual(c["series_total"], 4)
+        for index in range(4):
+            answer = c["content"]["answer"]
+            self.assertNotIn("answer", self.game.public_state(self.people[0]["token"])["current"]["content"])
+            for person, guess in zip(self.people, (answer, answer + 1, answer + 100)):
+                self.game.submit(person["token"], c["id"], guess, index)
+            self.assertEqual(c["phase"], "subresults")
+            self.assertEqual(c["results"]["detail"][self.people[0]["id"]]["deviation"], 0)
+            self.assertEqual(c["results"]["standings"][self.people[0]["id"]], (index + 1) * 10)
+            self.assertEqual([p["score"] for p in self.game.s["players"]], [0, 0, 0])
+            if index < 3:
+                self.game.host_action("next", {})
+                self.assertEqual(c["phase"], "intro")
+                self.assertTrue(c["auto_intro"])
+                c["ends_at"] = now() - 1
+                self.game.tick()
+                c["ends_at"] = now() - 1
+                self.game.tick()
+                self.assertEqual(c["phase"], "active")
+        self.game.advance()
+        self.assertEqual(c["phase"], "results")
+        self.assertEqual(len(c["results"]["rounds"]), 4)
+        self.assertEqual([p["score"] for p in self.game.s["players"]], [10, 7, 0])
+        self.assertEqual(len(self.game.s["history"]), 1)
 
     def test_memory_accepts_one_typo_and_deduplicates(self):
         result = memory_results(["denneboom", "dennenboom", "kaars", "onzin"],
@@ -300,8 +328,8 @@ class SeriesTests(unittest.TestCase):
 
     def test_default_schedule_has_one_full_game_each(self):
         order = schedule()
-        self.assertEqual(len(order), 30)
-        for kind in ("higherlower", "minority", "geo"):
+        self.assertEqual(len(order), 26)
+        for kind in ("higherlower", "minority", "geo", "closest", "rebus"):
             self.assertEqual(order.count(kind), 1)
 
 if __name__ == "__main__":

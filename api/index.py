@@ -116,7 +116,7 @@ def _run_mutation(room_id, initial_state, action):
 
 
 def _source_media_path(path):
-    prefixes = ("/bronmateriaal/instagram/", "/bronmateriaal/minority/", "/bronmateriaal/locaties/")
+    prefixes = ("/bronmateriaal/instagram/", "/bronmateriaal/minority/", "/bronmateriaal/locaties/", "/bronmateriaal/rebus/")
     prefix = next((item for item in prefixes if path.startswith(item)), None)
     if prefix:
         return path[len("/"):], path[len(prefix):]
@@ -287,6 +287,11 @@ class handler(BaseHTTPRequestHandler):
                 game = Game(initial_state=loaded["state"])
                 if not game.is_host(media_token) and not game.player(media_token):
                     raise APIError("Spelertoegang nodig", 403)
+                caption_paths = {item.get("caption_image") for item in game.s["catalog"].get("rebus", []) if item.get("caption_image")}
+                if path in caption_paths and not game.is_host(media_token):
+                    current = game.s.get("current") or {}
+                    if current.get("kind") != "rebus" or current.get("phase") != "results" or current.get("content", {}).get("caption_image") != path:
+                        raise APIError("De originele caption verschijnt pas na de uitslag", 403)
                 target = _signed_media_url(key)
                 self.send_response(302)
                 self.send_header("Location", target)

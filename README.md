@@ -6,7 +6,7 @@ De vaste werkwijze staat in [AGENTS.md](AGENTS.md). De online spelmedia horen in
 
 De host kan met **START KERSTDINER** een schone definitieve sessie starten. Testresultaten, spelers en bots worden daarbij gewist; vragen, media en instellingen blijven bewaard. De definitieve sessie heeft maximaal tien echte spelers. Instagram Higher or Lower verloopt voor iedere speler automatisch met tien seconden per vraag; het gezamenlijke klassement verschijnt wanneer iedereen klaar is.
 
-Een lokaal te draaien partygame voor 2–10 spelers, met één tv-scherm, een beveiligde hostomgeving en telefoons voor geheime antwoorden. De standaardvolgorde bevat 30 onderdelen: 15 veilingen en 15 volledige minigames. Instagram Higher or Lower, Minority Game en GeoGuessr bevatten meerdere vragen binnen één onderdeel.
+Een partygame voor 2–10 spelers, met één tv-scherm, een beveiligde hostomgeving en telefoons voor geheime antwoorden. De standaardvolgorde bevat 26 onderdelen: 15 veilingen en 11 volledige minigames. De aangeleverde rebus verschijnt één keer. Instagram Higher or Lower, Closest Wins, Minority Game en GeoGuessr bevatten meerdere vragen binnen één onderdeel.
 
 ## Snel starten
 
@@ -61,7 +61,7 @@ Stop de server met `Ctrl+C`. De voortgang blijft bewaard in `runtime/game.sqlite
 
 **Testmodus:** de knop **Vul aan met 9 testspelers** voegt fictieve bots toe. Zij antwoorden automatisch, zodat de host alle rondes alleen kan bekijken. Voor een echte sessie start je daarna een nieuwe speelsessie. Handmatig toegevoegde spelers reserveren een naam en kunnen die via de deelnamelink claimen.
 
-**Een minigame direct testen:** open **Overzicht**, kies onder **Kies zelf het volgende spel** een spel en klik **Start geselecteerd spel**. Klik op **Start countdown**; speel op je telefoon mee of laat de testspelers antwoorden. Bij de uitslag blijft het scherm staan. Instagram gaat na de start per speler automatisch door tot iedereen klaar is. Voor Minority en GeoGuessr klik je na elke vraag op **Volgende vraag** en pas na de laatste op **Onthul eindklassement**. Opnieuw spelen en een nieuwe sessie wijzigen officiële scores; gebruik de testmodus voordat je de echte avond begint.
+**Een minigame direct testen:** open **Overzicht**, kies onder **Kies zelf het volgende spel** een spel en klik **Start geselecteerd spel**. Klik op **Start countdown**; speel op je telefoon mee of laat de testspelers antwoorden. Bij de uitslag blijft het scherm staan. Instagram gaat na de start per speler automatisch door tot iedereen klaar is. Voor Closest Wins, Minority en GeoGuessr klik je na elke vraag op **Volgende vraag** en pas na de laatste op **Onthul eindklassement**. Opnieuw spelen en een nieuwe sessie wijzigen officiële scores; gebruik de testmodus voordat je de echte avond begint.
 
 **GeoGuessr met video en geluid:** de tv toont eerst de video of foto. Spelers zien op hun telefoon alleen dat ze naar de tv moeten kijken; de goktimer loopt nog niet. Klik **Speel met geluid** op de tv-regiepagina. Beeld en een afzonderlijk AAC-audiospoor starten samen; gebruik de zichtbare knoppen voor pauze, opnieuw afspelen en volume. De zeven aangeleverde video’s hebben een eigen M4A-audiobestand in `bronmateriaal/locaties/audio/`. Voor nieuwe MP4- en M4V-bestanden in `bronmateriaal/locaties/` of via de host-upload maakt de server op macOS automatisch zo’n audiobestand bij de eerste afspeelbeurt. Daarna klik je **Start gokfase op telefoons**. Na de korte aftelling verschijnt de kaart op de telefoons en begint de ingestelde timer. Onder **Extra regie en instellingen** kun je **Test tv-geluid** gebruiken om de geluidsuitvoer van je laptop en televisie te controleren.
 
@@ -73,7 +73,7 @@ Bij Instagram Higher or Lower en Rebus Race krijgt iedere speler direct na zijn 
 
 Iedere speler begint met 65 **virtuele biedpunten**. Bij The Auction biedt iedereen een geheel getal van 0 tot het resterende budget. Het laagste bod voert de opdracht uit en betaalt niets; alle anderen betalen hun eigen bod. Bij gelijk laagste bod beslist een reactieduel: de langzaamste geldige tikker krijgt de opdracht. Alcohol is optioneel en staat los van biedpunten; opdrachten bevatten een alternatief.
 
-Minigames gebruiken standaard 10, 7, 5, 3, 1 en 0 punten voor de posities. Gedeelde plaatsen krijgen het gemiddelde van de betrokken posities. Perfect 20 heeft een verborgen klok en een limiet van 35 seconden. Instagram Higher or Lower is één spel met meerdere vragen: het totaal aantal goede antwoorden bepaalt de uitslag, de hoogste streak breekt een gelijke stand en een fout antwoord sluit niemand uit. Minority Game bestaat uit zes beeldkeuzes; bij gelijke groepen en unanimiteit krijgt niemand een spelpunt. GeoGuessr telt standaard acht locaties en gebruikt de totale afstand; geen pin kost 20.040 km. Elk van deze volledige minigames levert maar één keer competitiepunten op. De host kan de puntwaarden, de meeste timers, het GeoGuessr-rondenaantal, startbudgetten, scores, opdracht en uitvoerder van de laatste veiling aanpassen.
+Minigames gebruiken standaard 10, 7, 5, 3, 1 en 0 punten voor de posities. Gedeelde plaatsen krijgen het gemiddelde van de betrokken posities. Perfect 20 heeft een verborgen klok en een limiet van 35 seconden. Instagram Higher or Lower is één spel met meerdere vragen: het totaal aantal goede antwoorden bepaalt de uitslag, de hoogste streak breekt een gelijke stand en een fout antwoord sluit niemand uit. Closest Wins bestaat uit vier schatvragen: elke vraag levert interne spelpunten op, maar alleen de gezamenlijke einduitslag telt één keer mee voor de avondscore. Minority Game bestaat uit zes beeldkeuzes; bij gelijke groepen en unanimiteit krijgt niemand een spelpunt. GeoGuessr telt standaard acht locaties en gebruikt de totale afstand; geen pin kost 20.040 km. Elk van deze volledige minigames levert maar één keer competitiepunten op. De host kan de puntwaarden, de meeste timers, het GeoGuessr-rondenaantal, startbudgetten, scores, opdracht en uitvoerder van de laatste veiling aanpassen.
 
 De server bewaart ook gewonnen/verloren minigames, uitgevoerde opdrachten, uitgegeven en resterende biedpunten, beste reactie- en GeoGuessr-resultaten, beste geheugenprestatie en de gespeelde posities (waaruit de gemiddelde positie volgt).
 
@@ -95,7 +95,7 @@ Contentvelden per spel:
 | --- | --- |
 | The Auction | `title`, `text`, `alternative` |
 | Perfect 20 / Reaction Battle | `title` |
-| Rebus Race | `title`, `clue` of `image`, `answers` (lijst met schrijfwijzen) |
+| Rebus Race | `title`, `image`, `caption_image` (alleen na uitslag), `answers` (lijst met schrijfwijzen) |
 | Higher or Lower | Per account `username`, `name`, `photo`, `source_image`, `followers`, `following`, `posts` |
 | Memory Madness | `items` (woorden), `cards` (lijst met `label` en `image`) |
 | Closest Wins | `question`, `answer`, `unit`, `source` |
@@ -106,7 +106,7 @@ Contentvelden per spel:
 
 ```bash
 python3 -B -m unittest discover -s tests -v
-osascript -l JavaScript tests/ui_smoke.js  # macOS: rendert 112 schermvarianten
+osascript -l JavaScript tests/ui_smoke.js  # macOS: rendert 114 schermvarianten
 ```
 
 De tests controleren onder meer budgetgrenzen, geheime inzendingen, gelijk bod en duel, de verborgen Perfect 20-klok en time-out, Rebus-pogingen, geheugen zonder dubbeltellingen en met kleine spelfouten, Higher or Lower-streaks, zes Minority-vragen, acht GeoGuessr-locaties en strafafstand, Haversine-afstanden, reconnect en de handmatige finale.

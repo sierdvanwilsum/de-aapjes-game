@@ -45,30 +45,12 @@
     ],
     "rebus": [
       {
-        "title": "Rebus 1",
-        "clue": "🌲 + 🎄 + 🍽️",
-        "image": "",
+        "title": "De originele caption",
+        "clue": "Los de beeldrebus op",
+        "image": "/bronmateriaal/rebus/voetbalrebus.png",
+        "caption_image": "/bronmateriaal/rebus/originele-instagram-caption.png",
         "answers": [
-          "kerstdiner",
-          "kerst diner"
-        ]
-      },
-      {
-        "title": "Rebus 2",
-        "clue": "🐒 + 🏠",
-        "image": "",
-        "answers": [
-          "apenhuis",
-          "apen huis"
-        ]
-      },
-      {
-        "title": "Rebus 3",
-        "clue": "❄️ + 👨",
-        "image": "",
-        "answers": [
-          "sneeuwman",
-          "sneeuw man"
+          "Bro net uit de bios #captain amarica #sival wat"
         ]
       }
     ],
@@ -206,60 +188,31 @@
     ],
     "closest": [
       {
-        "title": "Tijd voor een schatting",
-        "question": "Hoeveel seconden zitten er in één week?",
-        "answer": 604800,
-        "unit": "seconden",
-        "source": "7 × 24 × 60 × 60"
+        "title": "Nigtevecht naar Maastricht",
+        "question": "Hoeveel kilometer is het hemelsbreed van Nigtevecht naar Maastricht?",
+        "answer": 165,
+        "unit": "kilometer",
+        "source": "Spelantwoord opgegeven door de host"
       },
       {
-        "title": "De kalender",
-        "question": "Hoeveel minuten zitten er in een niet-schrikkeljaar?",
-        "answer": 525600,
-        "unit": "minuten",
-        "source": "365 × 24 × 60"
-      },
-      {
-        "title": "De afstand",
-        "question": "Hoeveel meter is een officiële marathon?",
-        "answer": 42195,
-        "unit": "meter",
-        "source": "42,195 km"
-      },
-      {
-        "title": "De Aapjes-groepsapp",
-        "question": "Hoeveel dagen bestaat de Aapjes-groepsapp vandaag?",
-        "answer": 1626,
-        "unit": "dagen",
-        "source": "Opgericht op 20 juni 2022; berekend op de speeldatum",
-        "date_origin": "2022-06-20"
-      },
-      {
-        "title": "Alle Snapscores bij elkaar",
-        "question": "Wat is de gezamenlijke Snapscore van alle Aapjes?",
+        "title": "Elf Snapscores",
+        "question": "Hoe hoog zijn alle elf Snapscores van De Aapjes bij elkaar opgeteld?",
         "answer": 2059976,
         "unit": "punten",
         "source": "Spelantwoord opgegeven door de host"
       },
       {
-        "title": "Lowlands 2026",
-        "question": "Hoeveel bezoekers waren er in 2026 op Lowlands?",
-        "answer": 60500,
-        "unit": "bezoekers",
-        "source": "Spelantwoord opgegeven door de host"
-      },
-      {
-        "title": "Een XTC-pil",
-        "question": "Hoeveel calorieën zitten er volgens ons spelantwoord in een XTC-pil?",
+        "title": "XTC-pil",
+        "question": "Hoeveel calorieën zitten er in een XTC-pil?",
         "answer": 0,
         "unit": "calorieën",
-        "source": "Spelantwoord opgegeven door de host"
+        "source": "Spelantwoord: 0. Dit is een schatvraag, geen gebruiksopdracht."
       },
       {
-        "title": "Hemelsbreed",
-        "question": "Hoeveel kilometer is het hemelsbreed van Maastricht naar Nigtevecht?",
-        "answer": 165,
-        "unit": "kilometer",
+        "title": "Lowlands vorig jaar",
+        "question": "Hoeveel bezoekers had Lowlands afgelopen jaar?",
+        "answer": 60500,
+        "unit": "bezoekers",
         "source": "Spelantwoord opgegeven door de host"
       }
     ],
@@ -528,18 +481,14 @@
     "geo",
     "auction",
     "auction",
-    "rebus",
     "auction",
-    "closest",
     "auction",
     "auction",
     "auction",
     "perfect20",
     "auction",
-    "rebus",
     "reaction",
-    "memory",
-    "closest"
+    "memory"
   ],
   "settings": {
     "budget": 65,
@@ -554,7 +503,7 @@
     "timers": {
       "auction": 30,
       "perfect20": 35,
-      "rebus": 40,
+      "rebus": 90,
       "higherlower": 20,
       "reaction": 25,
       "memory": 80,

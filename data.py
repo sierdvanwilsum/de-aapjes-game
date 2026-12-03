@@ -1,6 +1,6 @@
 """Editable example content for DE AAPJES. Imported into SQLite on first launch."""
 import json
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -19,8 +19,8 @@ KINDS = {
     "geo": "GeoGuessr: De Aapjes Edition",
 }
 
-COUNTS = {"auction": 15, "perfect20": 2, "rebus": 3, "higherlower": 1,
-          "reaction": 2, "memory": 2, "closest": 3, "minority": 1, "geo": 1}
+COUNTS = {"auction": 15, "perfect20": 2, "rebus": 1, "higherlower": 1,
+          "reaction": 2, "memory": 2, "closest": 1, "minority": 1, "geo": 1}
 
 def schedule():
     remaining = COUNTS.copy()
@@ -34,12 +34,12 @@ def schedule():
     seen_series = set()
     order = []
     for kind in original:
-        if kind in ("higherlower", "minority", "geo"):
+        if kind in ("higherlower", "minority", "geo", "closest", "rebus"):
             if kind in seen_series:
                 continue
             seen_series.add(kind)
         order.append(kind)
-    assert len(order) == 30
+    assert len(order) == 26
     for kind in order:
         remaining[kind] -= 1
     assert all(value == 0 for value in remaining.values())
@@ -73,23 +73,15 @@ CATALOG = {
         {"title": "Foute kersttrui", "text": "Geef een modeshow van 20 seconden met wat je nu draagt.", "alternative": "Geef iemand anders een modeshowcommentaar."},
     ],
     "perfect20": [{"title": "De klok liegt niet"}],
-    "rebus": [
-        {"title": "Rebus 1", "clue": "🌲 + 🎄 + 🍽️", "image": "", "answers": ["kerstdiner", "kerst diner"]},
-        {"title": "Rebus 2", "clue": "🐒 + 🏠", "image": "", "answers": ["apenhuis", "apen huis"]},
-        {"title": "Rebus 3", "clue": "❄️ + 👨", "image": "", "answers": ["sneeuwman", "sneeuw man"]},
-    ],
+    "rebus": [{"title": "De originele caption", "clue": "Los de beeldrebus op", "image": "/bronmateriaal/rebus/voetbalrebus.png", "caption_image": "/bronmateriaal/rebus/originele-instagram-caption.png", "answers": ["Bro net uit de bios #captain amarica #sival wat"]}],
     "higherlower": INSTAGRAM_ACCOUNTS,
     "reaction": [{"title": "Wacht op groen"}],
     "memory": [{"title": "De Aapjes-geheugentest", "items": ["Lowlands", "Mallorca", "Scoop", "Woeste", "Melanie", "Skate Cafe", "Gay", "Stripper", "Portugal", "Gogetter", "Latjetrap", "DOB", "Meester Nick", "Meester Menno", "Nigger", "360 No Scope", "Poker", "Beverbende", "21 Diner"]}],
     "closest": [
-        {"title": "Tijd voor een schatting", "question": "Hoeveel seconden zitten er in één week?", "answer": 604800, "unit": "seconden", "source": "7 × 24 × 60 × 60"},
-        {"title": "De kalender", "question": "Hoeveel minuten zitten er in een niet-schrikkeljaar?", "answer": 525600, "unit": "minuten", "source": "365 × 24 × 60"},
-        {"title": "De afstand", "question": "Hoeveel meter is een officiële marathon?", "answer": 42195, "unit": "meter", "source": "42,195 km"},
-        {"title": "De Aapjes-groepsapp", "question": "Hoeveel dagen bestaat de Aapjes-groepsapp vandaag?", "answer": (amsterdam_today() - date(2022, 6, 20)).days, "unit": "dagen", "source": "Opgericht op 20 juni 2022; berekend op de speeldatum", "date_origin": "2022-06-20"},
-        {"title": "Alle Snapscores bij elkaar", "question": "Wat is de gezamenlijke Snapscore van alle Aapjes?", "answer": 2059976, "unit": "punten", "source": "Spelantwoord opgegeven door de host"},
-        {"title": "Lowlands 2026", "question": "Hoeveel bezoekers waren er in 2026 op Lowlands?", "answer": 60500, "unit": "bezoekers", "source": "Spelantwoord opgegeven door de host"},
-        {"title": "Een XTC-pil", "question": "Hoeveel calorieën zitten er volgens ons spelantwoord in een XTC-pil?", "answer": 0, "unit": "calorieën", "source": "Spelantwoord opgegeven door de host"},
-        {"title": "Hemelsbreed", "question": "Hoeveel kilometer is het hemelsbreed van Maastricht naar Nigtevecht?", "answer": 165, "unit": "kilometer", "source": "Spelantwoord opgegeven door de host"},
+        {"title": "Nigtevecht naar Maastricht", "question": "Hoeveel kilometer is het hemelsbreed van Nigtevecht naar Maastricht?", "answer": 165, "unit": "kilometer", "source": "Spelantwoord opgegeven door de host"},
+        {"title": "Elf Snapscores", "question": "Hoe hoog zijn alle elf Snapscores van De Aapjes bij elkaar opgeteld?", "answer": 2059976, "unit": "punten", "source": "Spelantwoord opgegeven door de host"},
+        {"title": "XTC-pil", "question": "Hoeveel calorieën zitten er in een XTC-pil?", "answer": 0, "unit": "calorieën", "source": "Spelantwoord: 0. Dit is een schatvraag, geen gebruiksopdracht."},
+        {"title": "Lowlands vorig jaar", "question": "Hoeveel bezoekers had Lowlands afgelopen jaar?", "answer": 60500, "unit": "bezoekers", "source": "Spelantwoord opgegeven door de host"},
     ],
     "minority": [
         {"title": "XTC vs. MDMA", "question": "Welke optie kiezen volgens jou de minste spelers?", "options": ["XTC", "MDMA"], "images": ["/bronmateriaal/minority/xtc-pillen.jpg", "/bronmateriaal/minority/mdma-poeder.jpg"]},
@@ -141,5 +133,5 @@ CATALOG["geo"] = merge_personal_geo(CATALOG["geo"])
 
 TEST_NAMES = ["Sem", "Milan", "Bram", "Jurre", "Daan", "Niek", "Cas", "Timo", "Luuk"]
 
-DEFAULT_TIMERS = {"auction": 30, "perfect20": 35, "rebus": 40, "higherlower": 10,
+DEFAULT_TIMERS = {"auction": 30, "perfect20": 35, "rebus": 90, "higherlower": 10,
                   "reaction": 25, "memory": 80, "closest": 30, "minority": 25, "geo": 40}

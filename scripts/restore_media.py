@@ -17,7 +17,7 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 SITE = "https://de-aapjes-game.vercel.app"
 BUCKET = "de-aapjes-media"
-ALLOWED = ("/bronmateriaal/locaties/", "/bronmateriaal/instagram/", "/bronmateriaal/minority/")
+ALLOWED = ("/bronmateriaal/locaties/", "/bronmateriaal/instagram/", "/bronmateriaal/minority/", "/bronmateriaal/rebus/")
 
 
 def request(url, method="GET", data=None, headers=None):

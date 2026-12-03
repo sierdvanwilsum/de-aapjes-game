@@ -1,9 +1,7 @@
 import tempfile
 import unittest
-from datetime import date
 from pathlib import Path
 
-from data import amsterdam_today
 from engine import Game, haversine, now, position_points, settle_auction
 
 class RulesTests(unittest.TestCase):
@@ -143,10 +141,9 @@ class RulesTests(unittest.TestCase):
     def test_all_eight_minigames_complete(self):
         answers = {
             "perfect20": (20.012, 21.3),
-            "rebus": ("KERST DINER", "kerstdiner"),
+            "rebus": (" BRO net uit de bios #captain amarica #sival wat ", "bro net uit de bios #captain amarica #sival wat"),
             "reaction": ({"ms": 210, "false": False}, {"ms": 420, "false": False}),
             "memory": (["Lowlands", "LOWLANDS", "Mallorca"], ["Poker"]),
-            "closest": (604800, 600000),
         }
         for kind, (a, b) in answers.items():
             with self.subTest(kind=kind):
@@ -199,8 +196,9 @@ class RulesTests(unittest.TestCase):
         c = self.active("rebus")
         self.assertEqual(self.game.submit(self.p1["token"], c["id"], "fout"), {"correct": False})
         self.assertEqual(c["submissions"], {})
-        self.game.submit(self.p1["token"], c["id"], "Kerst Diner")
+        self.game.submit(self.p1["token"], c["id"], " BRO  NET UIT DE BIOS  #CAPTAIN AMARICA #SIVAL WAT ")
         self.assertIn(self.p1["id"], c["submissions"])
+        self.assertNotIn("caption_image", self.game.public_state(self.p2["token"])["current"]["content"])
 
     def test_memory_duplicates_count_once(self):
         c = self.active("memory")
@@ -237,12 +235,12 @@ class RulesTests(unittest.TestCase):
         self.game.tick()
         self.assertEqual(c["results"]["ranks"][self.p2["id"]]["rank"], 1)
 
-    def test_group_app_age_is_calculated_on_round_start(self):
-        self.game.s["counts"]["closest"] = 3
+    def test_closest_starts_with_four_new_questions_and_hides_answers(self):
         c = self.active("closest")
-        self.assertEqual(c["content"]["answer"], (amsterdam_today() - date(2022, 6, 20)).days)
+        self.assertEqual(c["series_total"], 4)
+        self.assertEqual([item["answer"] for item in c["series_items"]], [165, 2059976, 0, 60500])
         self.assertNotIn("answer", self.game.public_state(self.p1["token"])["current"]["content"])
-        self.assertNotIn("date_origin", self.game.public_state(self.p1["token"])["current"]["content"])
+        self.assertNotIn("series_items", self.game.public_state(self.p1["token"])["current"])
 
     def test_minority_equal_gives_no_points(self):
         c = self.active("minority")

@@ -263,8 +263,8 @@ class Game:
                         validate_content(kind, account)
                     series_items = higherlower_sequence(options)
                     self.s["counts"][kind] += 1
-                elif kind in ("minority", "geo"):
-                    total = int(self.s["settings"]["series_rounds"][kind])
+                elif kind in ("minority", "geo", "closest"):
+                    total = len(options) if kind == "closest" else int(self.s["settings"]["series_rounds"][kind])
                     available = ([item for item in options if item.get("enabled", True) and not item.get("needs_pin") and not item.get("needs_match")]
                                  if kind == "geo" else options)
                     if len(available) < total:
@@ -290,8 +290,11 @@ class Game:
                     self.s["cursor"] += 1
             if kind == "memory":
                 random.shuffle(content["items"])
-            if kind == "closest" and content.get("date_origin"):
-                content["answer"] = (amsterdam_today() - date.fromisoformat(content["date_origin"])).days
+            if kind == "closest":
+                for item in series_items:
+                    if item.get("date_origin"):
+                        item["answer"] = (amsterdam_today() - date.fromisoformat(item["date_origin"])).days
+                content = copy.deepcopy(series_items[0])
             self.s["current"] = {"id": secrets.token_hex(6), "kind": kind, "number": len(self.s["history"]) + 1,
                                  "content": content, "phase": "intro", "started_at": None, "ends_at": None,
                                  "submissions": {}, "results": None, "paused_remaining": None,
@@ -304,7 +307,8 @@ class Game:
                     self.s["current"]["aggregate"][p["id"]] = (
                         {"streak": 0, "best_streak": 0, "correct": 0, "wrong": 0, "answers": []}
                         if kind == "higherlower" else {"points": 0, "answers": []}
-                        if kind == "minority" else {"total_km": 0.0, "distances": []})
+                        if kind == "minority" else {"points": 0, "answers": []}
+                        if kind == "closest" else {"total_km": 0.0, "distances": []})
             self._save()
 
     def advance(self):
@@ -339,6 +343,9 @@ class Game:
                     c["started_at"] = c["ends_at"] = c["reveal_at"] = None
                     c["submissions"] = {}
                     c["results"] = None
+                    if c["kind"] == "closest":
+                        c["auto_intro"] = True
+                        c["ends_at"] = now() + 5
             elif c["phase"] == "tie_reveal":
                 c["phase"] = "tie_prepare"
                 c["prepare_until"] = now() + 8
@@ -713,6 +720,21 @@ class Game:
                 tally["answers"].append(entry)
                 details[pid] = entry
             result["standings"] = {pid: t["points"] for pid, t in c["aggregate"].items()}
+        elif kind == "closest":
+            deviations = {p["id"]: abs(float(answers[p["id"]]) - float(content["answer"]))
+                          if p["id"] in answers else None for p in self.s["players"]}
+            ranks = position_points(deviations, self.s["settings"]["points"], reverse=False)
+            for p in self.s["players"]:
+                pid = p["id"]
+                earned = ranks[pid]["points"] if deviations[pid] is not None else 0
+                tally = c["aggregate"][pid]
+                tally["points"] = round(tally["points"] + earned, 2)
+                entry = {"answer": answers.get(pid), "deviation": deviations[pid],
+                         "rank": ranks[pid]["rank"], "earned": earned}
+                tally["answers"].append(entry)
+                details[pid] = entry
+            result["ranks"] = ranks
+            result["standings"] = {pid: t["points"] for pid, t in c["aggregate"].items()}
         elif kind == "geo":
             for p in self.s["players"]:
                 pid, guess = p["id"], answers.get(p["id"])
@@ -736,6 +758,9 @@ class Game:
             values = {pid: (t["correct"], t["best_streak"]) for pid, t in tally.items()}
             reverse = True
         elif kind == "minority":
+            values = {pid: t["points"] for pid, t in tally.items()}
+            reverse = True
+        elif kind == "closest":
             values = {pid: t["points"] for pid, t in tally.items()}
             reverse = True
         else:
@@ -822,7 +847,7 @@ class Game:
                         c["submissions"] = {me["id"]: True}
                     c["attempts"] = {me["id"]: c["attempts"].get(me["id"], [])} if me else {}
                     c["duel"] = {me["id"]: c["duel"].get(me["id"])} if me and me["id"] in c["duel"] else {}
-                    for field in ("answer", "answers", "lat", "lng", "location", "source", "date_origin"):
+                    for field in ("answer", "answers", "lat", "lng", "location", "source", "date_origin", "caption_image"):
                         c["content"].pop(field, None)
                     if c["kind"] == "geo" and me:
                         c["content"].pop("image", None)
@@ -1099,8 +1124,9 @@ class Game:
                 self.s = default_state()
                 seen = set()
                 normalized_schedule = []
+                one_game_kinds = SERIES_KINDS | ({"rebus"} if len(old_catalog.get("rebus", [])) <= 1 else set())
                 for kind in old_schedule:
-                    if kind in SERIES_KINDS:
+                    if kind in one_game_kinds:
                         if kind in seen:
                             continue
                         seen.add(kind)
@@ -1110,7 +1136,16 @@ class Game:
             elif action == "start_christmas":
                 old_catalog, old_settings, old_schedule, old_token = self.s["catalog"], self.s["settings"], self.s["schedule"], self.s["host_token"]
                 self.s = default_state()
-                self.s["catalog"], self.s["settings"], self.s["schedule"] = old_catalog, old_settings, old_schedule
+                seen = set()
+                normalized_schedule = []
+                one_game_kinds = SERIES_KINDS | ({"rebus"} if len(old_catalog.get("rebus", [])) <= 1 else set())
+                for kind in old_schedule:
+                    if kind in one_game_kinds:
+                        if kind in seen:
+                            continue
+                        seen.add(kind)
+                    normalized_schedule.append(kind)
+                self.s["catalog"], self.s["settings"], self.s["schedule"] = old_catalog, old_settings, normalized_schedule
                 self.s["host_token"] = old_token
                 self.s["mode"] = "live"
             elif action == "import":

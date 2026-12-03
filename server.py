@@ -27,6 +27,8 @@ LOCATION_SOURCES = ROOT / "bronmateriaal" / "locaties"
 LOCATION_SOURCES.mkdir(parents=True, exist_ok=True)
 MINORITY_SOURCES = ROOT / "bronmateriaal" / "minority"
 MINORITY_SOURCES.mkdir(parents=True, exist_ok=True)
+REBUS_SOURCES = ROOT / "bronmateriaal" / "rebus"
+REBUS_SOURCES.mkdir(parents=True, exist_ok=True)
 SOURCE_IMAGE_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
                       ".webp": "image/webp", ".gif": "image/gif"}
 LOCATION_TYPES = {**SOURCE_IMAGE_TYPES, ".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm"}
@@ -259,6 +261,20 @@ class Handler(BaseHTTPRequestHandler):
             if root not in path.parents or path.suffix.lower() not in SOURCE_IMAGE_TYPES:
                 self.send_error(404)
                 return
+            self._file(path, SOURCE_IMAGE_TYPES[path.suffix.lower()])
+        elif route.path.startswith("/bronmateriaal/rebus/"):
+            relative = unquote(route.path[len("/bronmateriaal/rebus/"):])
+            root = REBUS_SOURCES.resolve()
+            path = (root / relative).resolve()
+            if root not in path.parents or path.suffix.lower() not in SOURCE_IMAGE_TYPES:
+                self.send_error(404)
+                return
+            captions = {item.get("caption_image") for item in GAME.s["catalog"].get("rebus", []) if item.get("caption_image")}
+            if route.path in captions and not GAME.is_host(query.get("token", [""])[0]):
+                current = GAME.s.get("current") or {}
+                if current.get("kind") != "rebus" or current.get("phase") != "results" or current.get("content", {}).get("caption_image") != route.path:
+                    self.send_error(403, "De originele caption verschijnt pas na de uitslag")
+                    return
             self._file(path, SOURCE_IMAGE_TYPES[path.suffix.lower()])
         elif route.path.startswith("/bronmateriaal/locaties/"):
             relative = unquote(route.path[len("/bronmateriaal/locaties/"):])

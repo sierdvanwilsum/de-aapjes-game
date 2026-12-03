@@ -23,7 +23,7 @@ const icons = {auction:'🔨',perfect20:'⏱️',rebus:'🧩',higherlower:'📸'
 const fieldDefs = {
   auction:[['title','Titel'],['text','Opdracht','textarea'],['alternative','Alcoholvrij / alternatief','textarea']],
   perfect20:[['title','Titel']],
-  rebus:[['title','Titel'],['clue','Tekst of emoji rebus'],['image','Rebusafbeelding','image'],['answers','Correcte antwoorden, komma gescheiden','list']],
+  rebus:[['title','Titel'],['clue','Tekst of emoji rebus'],['image','Rebusafbeelding','image'],['caption_image','Originele caption (pas zichtbaar na uitslag)','image'],['answers','Correcte antwoorden, komma gescheiden','list']],
   higherlower:[['title','Titel'],['first.name','Persoon 1'],['first.followers','Volgers persoon 1','number'],['first.photo','Foto persoon 1','image'],['second.name','Persoon 2'],['second.followers','Volgers persoon 2','number'],['second.photo','Foto persoon 2','image']],
   reaction:[['title','Titel']],
   memory:[['title','Titel'],['items','Voorwerpen, komma gescheiden','list'],['cards','Afbeeldingen: per regel label | afbeeldings-URL','cards']],

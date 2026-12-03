@@ -14,14 +14,14 @@ const p1={id:'a',name:'Aap Een',photo:'',budget:65,score:10,instagram:{followers
 const p2={id:'b',name:'Aap Twee',photo:'',budget:60,score:0,instagram:{followers:200},stats:{wins:0,losses:1,auctions:1,spent:5,positions:[],geo_best:null,memory_best:0}};
 const kinds={auction:'The Auction',perfect20:'Perfect 20',rebus:'Rebus Race',higherlower:'Instagram Higher or Lower',reaction:'Reaction Battle',memory:'Memory Madness',closest:'Closest Wins',minority:'Minority Game',geo:'GeoGuessr: De Aapjes Edition'};
 const ranks={a:{rank:1,points:10},b:{rank:2,points:0}};
-const mkState=c=>({players:[p1,p2],me:'a',room:'ABCDE',kinds,current:c,settings:{sound:false},admin:{catalog:sample.catalog,schedule:sample.schedule,settings:sample.settings,history:[]},host:true,cursor:0,schedule_count:30,join_url:'http://localhost:8765',awards_stage:-1});
+const mkState=c=>({players:[p1,p2],me:'a',room:'ABCDE',kinds,current:c,settings:{sound:false},admin:{catalog:sample.catalog,schedule:sample.schedule,settings:sample.settings,history:[]},host:true,cursor:0,schedule_count:26,join_url:'http://localhost:8765',awards_stage:-1});
 const assert=(condition,message)=>{if(!condition)throw Error(message);};
 let rendered=0;
 for(const screen of ['player','tv']) {
   const app=makeApp(screen);
   for(const kind of Object.keys(kinds)) {
     const content=kind==='higherlower'?{first:sample.catalog.higherlower[0],second:sample.catalog.higherlower[1],difficulty_gap:214}:sample.catalog[kind][0];
-    const c={id:'round-'+kind,kind,number:1,content,phase:'active',ends_at:Date.now()/1000+30,started_at:Date.now()/1000-5,submissions:{},submitted_count:0,total_count:2,step_index:0,series_total:['higherlower','minority','geo'].includes(kind)?(kind==='higherlower'?10:kind==='geo'?8:6):1};
+    const c={id:'round-'+kind,kind,number:1,content,phase:'active',ends_at:Date.now()/1000+30,started_at:Date.now()/1000-5,submissions:{},submitted_count:0,total_count:2,step_index:0,series_total:['higherlower','minority','geo','closest'].includes(kind)?(kind==='higherlower'?10:kind==='geo'?8:kind==='closest'?4:6):1};
     app.setState(mkState(c));
     for(const html of [app.renderIntro(c),app.renderCountdown(c),app.renderActive(c,p1),app.renderTVActive(c)]) {
       assert(html&&html.length>50,'Leeg '+screen+'-scherm voor '+kind);rendered++;
@@ -71,10 +71,10 @@ for(const screen of ['player','tv']) {
     }
     const detail={a:{},b:{}};
     if(kind==='perfect20')detail.a=detail.b={answer:20.14,deviation:.14};
-    if(kind==='rebus')detail.a=detail.b={answer:'kerstdiner',seconds:4,attempts:[{value:'kerst eten',correct:false},{value:'kerstdiner',correct:true}]};
+    if(kind==='rebus')detail.a=detail.b={answer:'Bro net uit de bios #captain amarica #sival wat',seconds:4,attempts:[{value:'verkeerd',correct:false},{value:'Bro net uit de bios #captain amarica #sival wat',correct:true}]};
     if(kind==='reaction')detail.a=detail.b={ms:250,false:false};
     if(kind==='memory')detail.a=detail.b={count:1,matched:['ster'],answers:['ster'],responses:[{value:'ster',correct:true}]};
-    if(kind==='closest')detail.a=detail.b={answer:604800,deviation:0};
+    if(kind==='closest')detail.a=detail.b={answer:165,deviation:0,rank:1,earned:10};
     if(kind==='minority')detail.a={answer:0,earned:1};
     if(kind==='minority')detail.b={answer:1,earned:0};
     if(kind==='geo')detail.a=detail.b={answer:{lat:52,lng:4},km:10};
@@ -83,14 +83,15 @@ for(const screen of ['player','tv']) {
     else if(kind==='higherlower')c.results={detail:{a:{best_streak:2,correct:3,wrong:1,answers:[{guess:'higher',correct:true}]},b:{best_streak:0,correct:0,wrong:4,answers:[{guess:'lower',correct:false}]}},ranks,rounds:[{content,detail:{a:{guess:'higher',correct:true},b:{guess:'lower',correct:false}}}]};
     else if(kind==='minority')c.results={detail:{a:{points:3,answers:[{answer:0,earned:1}]},b:{points:0,answers:[{answer:1,earned:0}]}},ranks,rounds:[{content,detail}]};
     else if(kind==='geo')c.results={detail:{a:{total_km:10,distances:[10]},b:{total_km:20,distances:[20]}},ranks,rounds:[{content,detail}]};
+    else if(kind==='closest')c.results={detail:{a:{points:40,answers:[detail.a]},b:{points:0,answers:[detail.b]}},ranks,rounds:[{content,detail}]};
     else c.results={detail,ranks};
     const html=app.renderResults(c,true);assert(html&&html.length>50,'Geen uitslag voor '+kind);rendered++;
     if(kind==='perfect20')assert(html.includes('20,140 sec'),'Exacte tijd ontbreekt');
-    if(kind==='rebus')assert(html.includes('kerst eten'),'Foute poging ontbreekt');
+    if(kind==='rebus')assert(html.includes('verkeerd')&&html.includes('originele-instagram-caption.png'),'Rebus of caption-onthulling ontbreekt');
     if(kind==='rebus')assert(app.personalOutcome(c,p1).includes('Goed opgelost'),'Speler ziet geen goedmelding');
     if(kind==='memory')assert(html.includes('Wat iedereen heeft ingevuld'),'Memory details ontbreken');
-    if(['higherlower','minority','geo'].includes(kind)) {
-      c.phase='subresults';c.results=kind==='higherlower'?{detail:{a:{guess:'higher',correct:true},b:{guess:'lower',correct:false}},standings:{a:{best_streak:1,correct:1,wrong:0},b:{best_streak:0,correct:0,wrong:1}}}:kind==='minority'?{detail,counts:[1,1],minority:null,groups:[['a'],['b']],standings:{a:0,b:0}}:{detail,standings:{a:10,b:20}};
+    if(['higherlower','minority','geo','closest'].includes(kind)) {
+      c.phase='subresults';c.results=kind==='higherlower'?{detail:{a:{guess:'higher',correct:true},b:{guess:'lower',correct:false}},standings:{a:{best_streak:1,correct:1,wrong:0},b:{best_streak:0,correct:0,wrong:1}}}:kind==='minority'?{detail,counts:[1,1],minority:null,groups:[['a'],['b']],standings:{a:0,b:0}}:kind==='closest'?{detail,standings:{a:10,b:0}}:{detail,standings:{a:10,b:20}};
       assert(app.renderResults(c,true).length>100,'Tussenstand ontbreekt voor '+kind);rendered++;
       if(kind==='geo'){
         assert(app.renderResults(c,true).includes('Dichtstbij deze locatie'),'Beste GeoGuessr-speler ontbreekt');
