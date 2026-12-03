@@ -4,9 +4,13 @@ from math import isfinite
 
 SERIES_KINDS = {"higherlower", "minority", "geo", "closest"}
 GEO_TIMEOUT_KM = 20040.0  # More than the greatest possible surface distance on Earth.
+INSTAGRAM_ORDER = (
+    "semknopjes_", "maartenoh", "reyer.vb", "willemnicolaas_", "ties.keijzer",
+    "rijkharmsen", "larskeijzerr", "bramsijbesma_", "goos.vm", "david._11", "sierd.vw",
+)
 
 def higherlower_sequence(accounts):
-    """Use each distinct follower count once; adjacent gaps strictly decrease."""
+    """Play the approved shared account order, then any later additions."""
     valid = []
     seen = set()
     for account in accounts:
@@ -14,21 +18,18 @@ def higherlower_sequence(accounts):
             followers = int(account["followers"])
         except (KeyError, TypeError, ValueError):
             continue
-        if followers < 0 or followers in seen:
+        identity = str(account.get("username") or account.get("name") or "").casefold()
+        if followers < 0 or not identity or identity in seen:
             continue
-        seen.add(followers)
+        seen.add(identity)
         valid.append(deepcopy(account))
     if len(valid) < 2:
         raise ValueError("Voeg minstens twee accounts met verschillende volgeraantallen toe")
-    valid.sort(key=lambda account: (int(account["followers"]), str(account.get("username", ""))))
-    ordered = []
-    left, right = 0, len(valid) - 1
-    while left <= right:
-        ordered.append(valid[left]); left += 1
-        if left <= right:
-            ordered.append(valid[right]); right -= 1
+    rank = {username: index for index, username in enumerate(INSTAGRAM_ORDER)}
+    ordered = sorted(valid, key=lambda account: (rank.get(str(account.get("username", "")).casefold(), len(rank)), int(account["followers"])))
+    if any(int(a["followers"]) == int(b["followers"]) for a, b in zip(ordered, ordered[1:])):
+        raise ValueError("Twee opeenvolgende Instagram-accounts hebben evenveel volgers")
     gaps = [abs(int(b["followers"]) - int(a["followers"])) for a, b in zip(ordered, ordered[1:])]
-    assert all(a > b for a, b in zip(gaps, gaps[1:])), gaps
     rewards = {key: accounts[0][key] for key in ("reward_first", "reward_second", "reward_third", "penalty_last", "other_consequences") if accounts[0].get(key)}
     return [{"title": "Volgersduel", **rewards, "first": deepcopy(a), "second": deepcopy(b),
              "difficulty_gap": gap} for a, b, gap in zip(ordered, ordered[1:], gaps)]

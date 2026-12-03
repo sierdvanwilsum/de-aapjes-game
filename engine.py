@@ -329,8 +329,11 @@ class Game:
                     c["phase"] = "countdown"
                     c["ends_at"] = now() + 3
             elif c["phase"] == "preview" and c["kind"] == "geo":
-                c["phase"] = "countdown"
-                c["ends_at"] = now() + 3
+                if c["step_index"]:
+                    self._activate(c)
+                else:
+                    c["phase"] = "countdown"
+                    c["ends_at"] = now() + 3
             elif c["phase"] == "countdown":
                 self._activate(c)
             elif c["phase"] == "active":
@@ -356,9 +359,11 @@ class Game:
                     c["started_at"] = c["ends_at"] = c["reveal_at"] = None
                     c["submissions"] = {}
                     c["results"] = None
-                    if c["kind"] == "closest":
-                        c["auto_intro"] = True
-                        c["ends_at"] = now() + 5
+                    c.pop("auto_intro", None)
+                    if c["kind"] == "geo":
+                        c["phase"] = "preview"
+                    elif c["kind"] in ("minority", "closest"):
+                        self._activate(c)
             elif c["phase"] == "tie_reveal":
                 c["phase"] = "tie_prepare"
                 c["prepare_until"] = now() + 8

@@ -179,10 +179,9 @@ class RulesTests(unittest.TestCase):
                 for step in range(c["series_total"]):
                     if step:
                         self.game.advance()
-                        self.game.advance()
-                        self.game.advance()
                         if kind == "geo":
                             self.game.advance()
+                        self.assertEqual(c["phase"], "active")
                     if kind == "minority":
                         a, b = 0, 1
                     else:

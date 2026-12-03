@@ -28,11 +28,11 @@ class SeriesTests(unittest.TestCase):
         return self.game.s["current"]
 
     def next_question(self):
-        self.game.advance()  # reveal -> next intro
-        self.game.advance()  # Geo preview, otherwise countdown
+        self.game.advance()  # next question starts immediately, except Geo video preview
         if self.game.s["current"]["kind"] == "geo":
-            self.game.advance()  # Geo countdown
-        self.game.advance()  # active
+            self.assertEqual(self.game.s["current"]["phase"], "preview")
+            self.game.advance()  # host starts the map immediately after the video
+        self.assertEqual(self.game.s["current"]["phase"], "active")
 
     def test_geo_preview_waits_for_host_before_timer_and_hides_media_on_phone(self):
         self.game.start_round("geo")
@@ -100,6 +100,8 @@ class SeriesTests(unittest.TestCase):
         self.game.host_action("next", {})
         self.assertEqual(c["phase"], "preview")
         self.assertEqual(c["step_index"], 1)
+        self.game.host_action("advance", {})
+        self.assertEqual(c["phase"], "active")
         self.assertEqual([p["score"] for p in self.game.s["players"]], [0, 0, 0])
 
     def test_simple_host_next_auto_starts_other_games(self):
@@ -219,13 +221,8 @@ class SeriesTests(unittest.TestCase):
             self.assertEqual([p["score"] for p in self.game.s["players"]], [0, 0, 0])
             if index < 3:
                 self.game.host_action("next", {})
-                self.assertEqual(c["phase"], "intro")
-                self.assertTrue(c["auto_intro"])
-                c["ends_at"] = now() - 1
-                self.game.tick()
-                c["ends_at"] = now() - 1
-                self.game.tick()
                 self.assertEqual(c["phase"], "active")
+                self.assertEqual(c["step_index"], index + 1)
         self.game.advance()
         self.assertEqual(c["phase"], "results")
         self.assertEqual(len(c["results"]["rounds"]), 4)
@@ -244,7 +241,14 @@ class SeriesTests(unittest.TestCase):
         sequence = higherlower_sequence(CATALOG["higherlower"])
         gaps = [item["difficulty_gap"] for item in sequence]
         self.assertEqual(len(sequence), 10)
-        self.assertTrue(all(left > right for left, right in zip(gaps, gaps[1:])))
+        self.assertEqual([item["first"]["username"] for item in sequence[:1]] +
+                         [item["second"]["username"] for item in sequence],
+                         ["semknopjes_", "maartenoh", "reyer.vb", "willemnicolaas_", "ties.keijzer",
+                          "rijkharmsen", "larskeijzerr", "bramsijbesma_", "goos.vm", "david._11", "sierd.vw"])
+        self.assertEqual(gaps, [1061, 207, 26, 124, 59, 5, 3, 222, 8, 78])
+        directions=["higher" if item["second"]["followers"] > item["first"]["followers"] else "lower" for item in sequence]
+        self.assertEqual((directions.count("higher"), directions.count("lower")), (5, 5))
+        self.assertFalse(any(directions[i] == directions[i+1] == directions[i+2] for i in range(len(directions)-2)))
         c = self.begin("higherlower")
         starting_scores = [p["score"] for p in self.game.s["players"]]
         for step in range(c["series_total"]):
