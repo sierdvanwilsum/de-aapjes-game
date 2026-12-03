@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from engine import Game, haversine, now, position_points, settle_auction
+from engine import Game, haversine, normalized_rebus, now, position_points, settle_auction
 
 class RulesTests(unittest.TestCase):
     def setUp(self):
@@ -197,9 +197,18 @@ class RulesTests(unittest.TestCase):
 
     def test_rebus_aliases_and_retry(self):
         c = self.active("rebus")
+        self.assertAlmostEqual(c["ends_at"] - c["started_at"], 300, delta=.01)
+        canonical = "Bro net uit de bios #captain amarica #sival wat"
+        for variant in (canonical, "bro net uit de bios captain amarica sival wat",
+                        "Bro net uit de bios CaptainAmarica SivalWat",
+                        "bronetuitdebioscaptainamaricasivalwat"):
+            self.assertEqual(normalized_rebus(variant), normalized_rebus(canonical))
+        for wrong in ("Bro net uit de bios Captain America Sival Wat",
+                      "Bro net uit de bios Captain Amarica Civil War"):
+            self.assertNotEqual(normalized_rebus(wrong), normalized_rebus(canonical))
         self.assertEqual(self.game.submit(self.p1["token"], c["id"], "fout"), {"correct": False})
         self.assertEqual(c["submissions"], {})
-        self.game.submit(self.p1["token"], c["id"], " BRO  NET UIT DE BIOS  #CAPTAIN AMARICA #SIVAL WAT ")
+        self.game.submit(self.p1["token"], c["id"], "Bro net uit de bios CaptainAmarica SivalWat")
         self.assertIn(self.p1["id"], c["submissions"])
         self.assertNotIn("caption_image", self.game.public_state(self.p2["token"])["current"]["content"])
 

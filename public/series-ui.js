@@ -96,6 +96,7 @@ for(const kind of Object.keys(fieldDefs)) fieldDefs[kind].push(
   ['bonus_points_third','Extra virtuele punten derde plaats','number']
 );
 rules.perfect20 = 'Stop de verborgen klok zo dicht mogelijk bij 20 seconden. Er verschijnt geen lopende tijd. Na 35 seconden volgt een time-out.';
+rules.rebus = 'Je hebt maximaal vijf minuten. Probeer zo vaak je wilt; de eerste juiste oplossing wint. Hoofdletters, spaties en # tellen niet mee. De spelling van alle woorden moet kloppen.';
 rules.higherlower = 'Vergelijk het nieuwe account met het bekende account. Een goed antwoord telt mee voor je totaalscore. Een fout antwoord verbreekt je streak, maar je gaat door naar de volgende vraag. De meeste goede antwoorden winnen; bij een gelijk aantal beslist de hoogste streak.';
 rules.minority = 'Zes keuzes vormen samen één spel. Per vraag krijgt alleen de minderheid één punt. Na iedere vraag zie je de groepen; na zes vragen volgt één eindklassement.';
 function minorityPair(content,interactive=false) {
@@ -122,7 +123,7 @@ window.renderIntro = function(c) {
   const penalty=[c.content.penalty_last|| (c.kind==='auction'?c.content.text:'Geen extra straf ingesteld.'),c.content.other_consequences].filter(Boolean).join(' · ');
   return `${roundHead(c)}<section class="card wine game-guide"><div class="guide-block"><div class="eyebrow">Speluitleg</div><p>${esc(gameGoals[c.kind])}</p></div><div class="guide-block"><div class="eyebrow">Spelregels</div><p>${esc(rules[c.kind])}</p></div><div class="guide-block"><div class="eyebrow">Opdracht / challenge</div><p>${esc(challenge)}</p></div><div class="guide-block"><div class="eyebrow">Beloning</div><p>${esc(reward)}</p></div><div class="guide-block"><div class="eyebrow">Straf</div><p>${esc(penalty)}</p></div><p class="muted">${c.auto_intro?'Het spel begint vanzelf. Leg je telefoon klaar.':'Wacht tot de host de ronde start.'}</p></section>`;
 };
-rules.geo = 'Bekijk eerst samen het beeld op de tv. Pas als de host de gokfase start, verschijnt de kaart op je telefoon en begint de timer. Acht locaties vormen samen één spel; de totale afstand telt.';
+rules.geo = 'Bekijk eerst samen het beeld op de tv. Pas als de host de gokfase start, verschijnt de kaart op je telefoon en begint de timer. Alle geselecteerde locaties vormen samen één spel; de totale afstand telt.';
 
 const previousRoundHead = window.roundHead;
 window.roundHead = function(c) {
@@ -383,6 +384,7 @@ const previousSettings = window.adminSettings;
 window.adminSettings = function() {
   let html=previousSettings();
   html=html.replace(/(<input type="number" min="5" max="300" data-timer-kind="perfect20" value=")\d+("\s*)>/, (_, start, end) => `${start}35${end} disabled>`);
+  html=html.replace(/(<input type="number" min="5" max="300" data-timer-kind="rebus" value=")\d+("\s*)>/, (_, start, end) => `${start}300${end} disabled>`);
   html=html.replace(/(<input type="number" min="5" max="300" data-timer-kind="memory" value=")\d+("\s*)>/, (_, start, end) => `${start}80${end} disabled>`);
   html=html.replace('min="5" max="300" data-timer-kind="reaction"', 'min="20" max="300" data-timer-kind="reaction"');
   html=html.replace('<div class="card span-12"><h2 class="section-title">Importeren', `<div class="card span-12"><h2 class="section-title">Minigames met meerdere rondes</h2><p>Minority Game heeft altijd zes vragen. GeoGuessr telt afstanden op en geeft pas na de laatste locatie competitiepunten.</p><label>GeoGuessr-locaties per spel<input id="geo-round-count" type="number" min="1" max="${state.admin.catalog.geo.length}" value="${state.admin.settings.series_rounds?.geo||8}"></label></div><div class="card span-12"><h2 class="section-title">Importeren`);

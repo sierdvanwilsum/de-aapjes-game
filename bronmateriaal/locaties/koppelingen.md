@@ -12,4 +12,4 @@ De beelden zijn aan de door jou opgegeven omschrijvingen gekoppeld. De kaartpinn
 | [copy_47D513A1…](copy_47D513A1-88C1-42AF-BC49-26F8CDF52FA2.m4v) | Tafeltje met scherven | Herenweg 144A, Wilnis | Door jou bevestigd; speelbaar |
 | [copy_88162C3B…](copy_88162C3B-9ACB-4870-90A1-ED25C6A6C4A5.m4v) | Caption “Recap” | Basisweg 63, Amsterdam (Lofi) | Speelbaar |
 
-Voor Mallorca vond OpenStreetMap Nominatim geen exact adres- of perceelpunt. Deze ronde staat als concept in **Host → Content → GeoGuessr**. Klik daar zelf op de juiste plek op de kaart en bewaar; daarna wordt de ronde automatisch speelbaar. Tot die tijd vullen twee testlocaties de acht rondes aan.
+Voor Mallorca vond OpenStreetMap Nominatim geen exact adres- of perceelpunt. De video staat als laatste ronde in de catalogus en speelt lokaal af, maar de locatie blijft een concept totdat de exacte pin is bevestigd. De zes overige videorondes zijn actief. Er zijn geen dubbele of fictieve voorbeeldrondes meer.

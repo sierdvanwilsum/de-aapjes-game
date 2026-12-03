@@ -22,6 +22,10 @@ def normalized(value):
     plain = unicodedata.normalize("NFKD", str(value).casefold())
     return "".join(c for c in plain if c.isalnum() and not unicodedata.combining(c))
 
+def normalized_rebus(value):
+    """Ignore case, whitespace and hashtags; preserve every letter's spelling."""
+    return "".join(c for c in str(value).casefold() if not c.isspace() and c != "#")
+
 def haversine(lat1, lon1, lat2, lon2):
     r1, r2 = math.radians(float(lat1)), math.radians(float(lat2))
     dr = r2 - r1
@@ -55,7 +59,7 @@ def default_state():
             "players": [], "host_token": secrets.token_urlsafe(32), "catalog": copy.deepcopy(CATALOG),
             "schedule": schedule(), "cursor": 0, "counts": {k: 0 for k in KINDS}, "current": None,
             "history": [], "settings": {"budget": 65, "points": [10, 7, 5, 3, 1, 0],
-                                      "timers": DEFAULT_TIMERS.copy(), "series_rounds": {"geo": 8, "minority": 6},
+                                      "timers": DEFAULT_TIMERS.copy(), "series_rounds": {"geo": 6, "minority": 6},
                                       "sound": True},
             "awards_stage": -1, "revision": 0, "schema_version": 3,
             "session_id": secrets.token_urlsafe(16), "mode": "test"}
@@ -375,7 +379,7 @@ class Game:
         c["phase"] = "active"
         # A shared lead-in lets phones start their local stopwatches together.
         c["started_at"] = now() + (1.5 if c["kind"] == "perfect20" else 0)
-        duration = 35 if c["kind"] == "perfect20" else 80 if c["kind"] == "memory" else self.s["settings"]["timers"].get(c["kind"], 30)
+        duration = 35 if c["kind"] == "perfect20" else 80 if c["kind"] == "memory" else 300 if c["kind"] == "rebus" else self.s["settings"]["timers"].get(c["kind"], 30)
         if c["kind"] == "reaction":
             duration = max(20, duration)
         c["ends_at"] = c["started_at"] + duration
@@ -550,10 +554,10 @@ class Game:
                 if not 0 <= value <= 35:
                     raise ValueError("Ongeldige tijd")
             elif kind == "rebus":
-                answer = normalized(value)
+                answer = normalized_rebus(value)
                 if not answer or len(answer) > 100:
                     raise ValueError("Ongeldig antwoord")
-                correct = answer in [normalized(a) for a in c["content"]["answers"]]
+                correct = answer in [normalized_rebus(a) for a in c["content"]["answers"]]
                 elapsed = round(now() - c["started_at"], 3)
                 c["attempts"].setdefault(p["id"], []).append({"value": str(value)[:100], "correct": correct,
                                                                "elapsed": elapsed})
@@ -1019,11 +1023,12 @@ class Game:
                     self.s["settings"]["points"] = points
                 if "timers" in settings:
                     for kind, seconds in settings["timers"].items():
-                        if kind in KINDS and kind not in ("perfect20", "higherlower") and 5 <= int(seconds) <= 300:
+                        if kind in KINDS and kind not in ("perfect20", "higherlower", "rebus") and 5 <= int(seconds) <= 300:
                             if kind == "reaction" and int(seconds) < 20:
                                 raise ValueError("Reaction Battle duurt minstens 20 seconden")
                             self.s["settings"]["timers"][kind] = int(seconds)
                 self.s["settings"]["timers"]["perfect20"] = 35
+                self.s["settings"]["timers"]["rebus"] = 300
                 if "series_rounds" in settings:
                     geo_rounds = int(settings["series_rounds"].get("geo", self.s["settings"]["series_rounds"]["geo"]))
                     if not 1 <= geo_rounds <= len(self.s["catalog"].get("geo", [])):

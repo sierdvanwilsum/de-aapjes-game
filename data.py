@@ -91,16 +91,7 @@ CATALOG = {
         {"title": "Prr Prr Patapim vs. Tum Tum Tum Sahur", "question": "Welke optie kiezen volgens jou de minste spelers?", "options": ["Prr Prr Patapim", "Tum Tum Tum Sahur"], "images": ["/bronmateriaal/minority/prr-prr-patapim.webp", "/bronmateriaal/minority/tum-tum-tum-sahur.jpg"]},
         {"title": "Feyenoord vs. Ajax", "question": "Welke optie kiezen volgens jou de minste spelers?", "options": ["Feyenoord", "Ajax"], "images": ["/bronmateriaal/minority/feyenoord.png", "/bronmateriaal/minority/ajax.png"]},
     ],
-    "geo": [
-        {"title": "Waar is dit?", "image": "/assets/geo-paris.svg", "hint": "Een beroemde Europese hoofdstad", "location": "Parijs, Frankrijk", "lat": 48.85837, "lng": 2.29448},
-        {"title": "Waar is dit?", "image": "/assets/geo-amsterdam.svg", "hint": "Een bekende stad in Nederland", "location": "Amsterdam, Nederland", "lat": 52.37317, "lng": 4.89066},
-        {"title": "Waar is dit?", "image": "/assets/geo-barcelona.svg", "hint": "Zon, zee en Spaanse tapas", "location": "Barcelona, Spanje", "lat": 41.40363, "lng": 2.17436},
-        {"title": "Waar is dit?", "image": "/assets/geo-london.svg", "hint": "Een oude stad aan een rivier", "location": "Londen, Verenigd Koninkrijk", "lat": 51.50073, "lng": -0.12462},
-        {"title": "Waar is dit?", "image": "/assets/geo-rome.svg", "hint": "Ruïnes en eeuwen geschiedenis", "location": "Rome, Italië", "lat": 41.89021, "lng": 12.49223},
-        {"title": "Waar is dit?", "image": "/assets/geo-newyork.svg", "hint": "Een stad die nooit slaapt", "location": "New York, Verenigde Staten", "lat": 40.68925, "lng": -74.0445},
-        {"title": "Waar is dit?", "image": "/assets/geo-tokyo.svg", "hint": "Een grote stad in Oost-Azië", "location": "Tokio, Japan", "lat": 35.65858, "lng": 139.74543},
-        {"title": "Waar is dit?", "image": "/assets/geo-sydney.svg", "hint": "Een haven aan de andere kant van de wereld", "location": "Sydney, Australië", "lat": -33.85678, "lng": 151.2153},
-    ],
+    "geo": [],
 }
 
 def personal_geo_content():
@@ -112,7 +103,7 @@ def personal_geo_content():
     for row in json.loads(path.read_text(encoding="utf-8")):
         located = row.get("lat") is not None and row.get("lng") is not None
         content.append({"title": row["beschrijving"], "hint": "Waar gebeurde dit?",
-                        "image": "", "video": row["video"], "location": row["adres"],
+                        "image": "", "video": row["video"], "local_file": row.get("local_file", ""), "location": row["adres"],
                         "lat": row["lat"] if located else 0, "lng": row["lng"] if located else 0,
                         "needs_pin": not located, "needs_match": row["match"].startswith("onzeker"),
                         "edit_center_lat": row.get("kaartcentrum", [None, None])[0],
@@ -133,5 +124,5 @@ CATALOG["geo"] = merge_personal_geo(CATALOG["geo"])
 
 TEST_NAMES = ["Sem", "Milan", "Bram", "Jurre", "Daan", "Niek", "Cas", "Timo", "Luuk"]
 
-DEFAULT_TIMERS = {"auction": 30, "perfect20": 35, "rebus": 90, "higherlower": 10,
+DEFAULT_TIMERS = {"auction": 30, "perfect20": 35, "rebus": 300, "higherlower": 10,
                   "reaction": 25, "memory": 80, "closest": 30, "minority": 25, "geo": 40}

@@ -133,7 +133,7 @@ for(const screen of ['player','tv']) {
   app.setContent('geo',sample.catalog.geo[0]);
   assert(app.renderField('video','Locatievideo','video').includes('Kies uit bronmateriaal/locaties'),'Videokiezer ontbreekt');
   assert(app.locationSourceTile({name:'proef.m4v',url:'/bronmateriaal/locaties/proef.m4v',type:'video/mp4'}).includes('<video'),'Videovoorvertoning ontbreekt');
-  app.setState(mkState(null));app.setContentAt('geo',3);
+  app.setState(mkState(null));app.setContentAt('geo',sample.catalog.geo.length-1);
   assert(app.adminContent().includes('Deze persoonlijke locatie staat klaar als concept'),'Mallorca-pin mist conceptmelding');
 }
 `UI smoke: ${rendered} schermen gerenderd`;

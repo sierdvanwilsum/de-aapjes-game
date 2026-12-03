@@ -71,6 +71,14 @@ class SeriesTests(unittest.TestCase):
         self.assertEqual(host["content"]["local_file"], "vakantie/locatie-01.mp4")
         self.assertEqual(self.game.s["catalog"]["geo"][0]["location"], item["location"])
 
+    def test_geo_default_catalog_has_only_unique_personal_videos_and_mallorca_last(self):
+        items = self.game.s["catalog"]["geo"]
+        self.assertEqual(len(items), 7)
+        self.assertEqual(len({item["local_file"] for item in items}), 7)
+        self.assertTrue(all(item.get("personal_id") for item in items))
+        self.assertIn("Mallorca", items[-1]["location"])
+        self.assertIn("F98CFD67", items[-1]["local_file"])
+
     def test_simple_host_next_runs_geo_video_guess_result_then_next_video(self):
         self.game.start_round("geo")
         c = self.game.s["current"]
@@ -124,7 +132,8 @@ class SeriesTests(unittest.TestCase):
         self.assertIn("Klaar", titles)
         self.assertNotIn("Nog pinnen", titles)
         self.assertNotIn("Nog controleren", titles)
-        self.assertEqual(len(titles), 8)
+        self.assertEqual(len(titles), self.game.s["settings"]["series_rounds"]["geo"])
+        self.assertEqual(len({item["video"] for item in self.game.s["current"]["series_items"]}), len(titles))
         self.game.s["current"] = None
         pending["lat"], pending["lng"], pending["needs_pin"] = 39.7, 2.8, False
         uncertain["needs_match"] = False
@@ -178,6 +187,20 @@ class SeriesTests(unittest.TestCase):
         self.assertEqual([a["correct"] for a in attempts], [False, True])
         self.assertEqual([a["value"] for a in attempts], ["apenfeest", "Bro net uit de bios #captain amarica #sival wat"])
         self.assertIn("caption_image", c["content"])
+
+    def test_rebus_five_minute_timeout_keeps_unsolved_players_last(self):
+        c = self.begin("rebus")
+        self.assertAlmostEqual(c["ends_at"] - c["started_at"], 300, delta=.01)
+        self.game.submit(self.people[0]["token"], c["id"], "bronetuitdebioscaptainamaricasivalwat")
+        self.game.submit(self.people[1]["token"], c["id"], "verkeerde spelling")
+        c["ends_at"] = now() - 1
+        self.game.tick()
+        self.assertEqual(c["phase"], "reveal_pending")
+        self.game.advance()
+        self.assertEqual(c["phase"], "results")
+        self.assertEqual(c["results"]["ranks"][self.people[0]["id"]]["rank"], 1)
+        self.assertGreater(c["results"]["ranks"][self.people[1]["id"]]["rank"], 1)
+        self.assertIsNone(c["results"]["detail"][self.people[1]["id"]]["seconds"])
 
     def test_closest_four_questions_count_as_one_game(self):
         c = self.begin("closest")
@@ -318,8 +341,9 @@ class SeriesTests(unittest.TestCase):
 
     def test_geo_penalty_cumulative_and_final_hidden(self):
         c = self.begin("geo")
-        self.assertEqual(c["series_total"], 8)
-        for step in range(8):
+        total = self.game.s["settings"]["series_rounds"]["geo"]
+        self.assertEqual(c["series_total"], total)
+        for step in range(total):
             if step:
                 self.next_question()
             answer = {"lat": c["content"]["lat"], "lng": c["content"]["lng"]}
@@ -327,17 +351,17 @@ class SeriesTests(unittest.TestCase):
             self.game.submit(self.people[2]["token"], c["id"], {"lat": 0, "lng": 0}, step)
             self.game.advance()  # close early: Aap B placed no pin
             self.assertEqual(c["results"]["detail"][self.people[1]["id"]]["km"], GEO_TIMEOUT_KM)
-            if step < 7:
+            if step < total - 1:
                 self.assertIn("standings", c["results"])
             else:
                 self.assertNotIn("standings", c["results"])
             self.assertEqual([p["score"] for p in self.game.s["players"]], [0, 0, 0])
         reloaded = Game(self.path)
-        self.assertEqual(reloaded.s["current"]["step_index"], 7)
-        self.assertEqual(len(reloaded.s["current"]["rounds"]), 8)
+        self.assertEqual(reloaded.s["current"]["step_index"], total - 1)
+        self.assertEqual(len(reloaded.s["current"]["rounds"]), total)
         self.game.advance()
         self.assertEqual(c["phase"], "results")
-        self.assertEqual(c["results"]["detail"][self.people[1]["id"]]["total_km"], 8*GEO_TIMEOUT_KM)
+        self.assertEqual(c["results"]["detail"][self.people[1]["id"]]["total_km"], total*GEO_TIMEOUT_KM)
         self.assertEqual(self.game.s["players"][0]["score"], 10)
         self.assertEqual(len(self.game.s["history"]), 1)
 
