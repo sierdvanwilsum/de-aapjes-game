@@ -26,6 +26,13 @@ lobby.receive({...lobbyState,server_now:lobbyState.server_now+1});
 assert(lobbyRenders===1,'Ongewijzigde lobby mag niet elke seconde opnieuw navigeren');
 lobby.receive({...lobbyState,room:'FGHIJ',revision:0});
 assert(lobbyRenders===2,'Nieuwe kamer met lagere revisie moet zichtbaar worden');
+const controlGeo=makeApp('control');
+const localRound={id:'local-geo',kind:'geo',number:1,content:{...sample.catalog.geo[0],local_file:'vakantie/locatie.mp4'},phase:'preview',step_index:0,series_total:8};
+controlGeo.setState(mkState(localRound));
+assert(controlGeo.renderControl().includes('Selecteer lokale mediamap'),'Host mist lokale mapselectie');
+assert(controlGeo.renderGeoPreview(localRound,true).includes('Lokaal bestand ontbreekt'),'Ontbrekend lokaal bestand wordt niet gemeld');
+const phoneGeo=makeApp('player');phoneGeo.setState(mkState(localRound));
+assert(!phoneGeo.renderGeoPreview(localRound,false).includes('locatie.mp4'),'Telefoon mag lokaal mediabestand niet tonen');
 let rendered=0;
 for(const screen of ['player','tv']) {
   const app=makeApp(screen);
