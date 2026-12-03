@@ -2,7 +2,7 @@
 ObjC.import('Foundation');
 const read = path => $.NSString.stringWithContentsOfFileEncodingError(path, $.NSUTF8StringEncoding, null).js;
 const appSource = read('web/app.js').replace(/\nconnect\(\);\s*$/, '');
-const seriesSource = read('web/series-ui.js').replace(/window\.(roundHead|renderIntro|renderCountdown|waiting|renderVersus|renderActive|renderTVActive|renderResults|renderAwards|renderHost|adminOverview|phaseName|adminSettings|renderField|adminContent|chooseSource)/g, '$1');
+const seriesSource = read('web/series-ui.js').replace(/window\.(roundHead|renderIntro|renderCountdown|waiting|renderVersus|renderActive|renderTVActive|renderResults|personalOutcome|renderAwards|renderHost|adminOverview|phaseName|adminSettings|renderField|adminContent|chooseSource)/g, '$1');
 const documentStub = {addEventListener() {}, querySelector() {return null;}};
 function makeApp(screen) {
   return new Function('document','location','localStorage','setInterval','URLSearchParams','structuredClone', appSource+seriesSource+
@@ -10,11 +10,11 @@ function makeApp(screen) {
       documentStub,{search:'?screen='+screen},{getItem(){return '';}},()=>{},class {get(){return screen;}},value=>JSON.parse(JSON.stringify(value)));
 }
 const sample=JSON.parse(read('examples/import-template.json'));
-const p1={id:'a',name:'Aap Een',photo:'',budget:65,score:10,instagram:{followers:100},stats:{wins:1,losses:0,auctions:0,spent:0,positions:[],geo_best:null,memory_best:0}};
-const p2={id:'b',name:'Aap Twee',photo:'',budget:60,score:0,instagram:{followers:200},stats:{wins:0,losses:1,auctions:1,spent:5,positions:[],geo_best:null,memory_best:0}};
+const p1={id:'a',name:'Aap Een',photo:'',budget:27,score:10,instagram:{followers:100},stats:{wins:1,losses:0,auctions:0,spent:0,sips_earned:7,auction_wins:0,positions:[],geo_best:null,memory_best:0}};
+const p2={id:'b',name:'Aap Twee',photo:'',budget:26,score:0,instagram:{followers:200},stats:{wins:0,losses:1,auctions:1,spent:5,sips_earned:6,auction_wins:1,positions:[],geo_best:null,memory_best:0}};
 const kinds={auction:'The Auction',perfect20:'Perfect 20',rebus:'Rebus Race',higherlower:'Instagram Higher or Lower',reaction:'Reaction Battle',memory:'Memory Madness',closest:'Closest Wins',minority:'Minority Game',geo:'GeoGuessr: De Aapjes Edition'};
 const ranks={a:{rank:1,points:10},b:{rank:2,points:0}};
-const mkState=c=>({players:[p1,p2],me:'a',room:'ABCDE',kinds,current:c,settings:{sound:false},admin:{catalog:sample.catalog,schedule:sample.schedule,settings:sample.settings,history:[]},host:true,cursor:0,schedule_count:26,join_url:'http://localhost:8765',awards_stage:-1});
+const mkState=c=>({players:[p1,p2],me:'a',room:'ABCDE',kinds,current:c,settings:{sound:false},admin:{catalog:sample.catalog,schedule:sample.schedule,settings:sample.settings,history:[]},host:true,cursor:0,schedule_count:17,join_url:'http://localhost:8765',awards_stage:-1});
 const assert=(condition,message)=>{if(!condition)throw Error(message);};
 let lobbyRenders=0;
 const lobbyApp={set innerHTML(value){lobbyRenders++;},get innerHTML(){return '';}};
@@ -65,19 +65,13 @@ for(const screen of ['player','tv']) {
     for(const html of [app.renderIntro(c),app.renderCountdown(c),app.renderActive(c,p1),app.renderTVActive(c)]) {
       assert(html&&html.length>50,'Leeg '+screen+'-scherm voor '+kind);rendered++;
     }
+    if(kind!=='auction') assert(app.renderIntro(c).includes('10e')&&app.renderIntro(c).includes('+7'),'Volledige slokkenverdeling ontbreekt');
     if(kind==='perfect20') {
       assert(!app.renderActive(c,p1).includes('data-timer'),'Perfect 20 toont een klok');
       assert(app.renderCountdown(c).includes('data-countdown'),'Perfect 20 mist gezamenlijke countdown');
       assert(!app.renderTVActive(c).includes('data-timer'),'TV toont verborgen klok');
     }
-    if(kind==='auction') {
-      c.phase='tie_reveal';c.tie_ids=['a','b'];c.submissions={a:0,b:0};c.prepare_until=null;
-      assert(app.renderPlayer().includes('Alle biedingen onthuld'),'Biedingen worden niet eerst onthuld');
-      c.phase='tie_prepare';c.prepare_until=Date.now()/1000+8;
-      assert(app.renderPlayer().includes('Beslissingsduel · uitleg'),'Apart uitlegscherm ontbreekt');
-      assert(!app.renderPlayer().includes('Alle biedingen onthuld'),'Duel-uitleg staat op het biedingenscherm');
-      c.phase='active';c.submissions={};
-    }
+    if(kind==='auction') assert(app.renderActive(c,p1).includes('Hoeveel slokken bied jij?'),'Auction mist slokkenvraag');
     if(kind==='reaction') assert(app.renderTVActive(c).includes('reaction-tv'),'Reaction-spanning ontbreekt op tv');
     if(kind==='memory') {
       assert(app.renderActive(c,p1).includes('placeholder="Vul hier je antwoorden in..."'),'Memory placeholder fout');
@@ -118,13 +112,21 @@ for(const screen of ['player','tv']) {
     if(kind==='minority')detail.b={answer:1,earned:0};
     if(kind==='geo')detail.a=detail.b={answer:{lat:52,lng:4},km:10};
     c.phase='results';
-    if(kind==='auction')c.results={bids:{a:10,b:5},loser:'b',duel:{}};
+    if(kind==='auction')c.results={bids:{a:10,b:5},loser:'b',duel:{},lottery_ids:[],choice:null};
     else if(kind==='higherlower')c.results={detail:{a:{best_streak:2,correct:3,wrong:1,answers:[{guess:'higher',correct:true}]},b:{best_streak:0,correct:0,wrong:4,answers:[{guess:'lower',correct:false}]}},ranks,rounds:[{content,detail:{a:{guess:'higher',correct:true},b:{guess:'lower',correct:false}}}]};
     else if(kind==='minority')c.results={detail:{a:{points:3,answers:[{answer:0,earned:1}]},b:{points:0,answers:[{answer:1,earned:0}]}},ranks,rounds:[{content,detail}]};
     else if(kind==='geo')c.results={detail:{a:{total_km:10,distances:[10]},b:{total_km:20,distances:[20]}},ranks,rounds:[{content,detail}]};
     else if(kind==='closest')c.results={detail:{a:{points:40,answers:[detail.a]},b:{points:0,answers:[detail.b]}},ranks,rounds:[{content,detail}]};
     else c.results={detail,ranks};
+    if(kind!=='auction')c.results.sips={a:7,b:6};
     const html=app.renderResults(c,true);assert(html&&html.length>50,'Geen uitslag voor '+kind);rendered++;
+    if(kind!=='auction')assert(html.includes('+7 SLOKKEN')&&html.includes('20 →'),'TV mist verdiende slokken en nieuw budget');
+    if(kind!=='auction')assert(app.personalOutcome(c,p1).includes('+7 slokken verdiend'),'Telefoon mist persoonlijke slokkenmelding');
+    if(kind==='auction')assert(html.includes('Vrijwillige keuze')&&html.includes('slokken over'),'Auction toont keuze of budget niet');
+    if(kind==='auction'&&screen==='player'){
+      app.setState({...mkState(c),me:'b'});
+      assert(app.renderResults(c,false).includes('data-action="auction-choice-player"'),'Speler met de opdracht kan niet vrijwillig kiezen');
+    }
     if(kind==='perfect20')assert(html.includes('20,140 sec'),'Exacte tijd ontbreekt');
     if(kind==='rebus')assert(html.includes('verkeerd')&&html.includes('originele-instagram-caption.png'),'Rebus of caption-onthulling ontbreekt');
     if(kind==='rebus')assert(app.personalOutcome(c,p1).includes('Goed opgelost'),'Speler ziet geen goedmelding');

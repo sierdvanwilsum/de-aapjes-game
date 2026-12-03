@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from engine import Game, haversine, normalized_rebus, now, position_points, settle_auction
+from engine import Game, default_state, haversine, normalized_rebus, now, position_points, settle_auction
 
 class RulesTests(unittest.TestCase):
     def setUp(self):
@@ -25,14 +25,16 @@ class RulesTests(unittest.TestCase):
     def test_budget_and_no_double_submission(self):
         c = self.active("auction")
         with self.assertRaises(ValueError):
-            self.game.submit(self.p1["token"], c["id"], 66)
+            self.game.submit(self.p1["token"], c["id"], 21)
         self.game.submit(self.p1["token"], c["id"], 10)
         with self.assertRaises(ValueError):
             self.game.submit(self.p1["token"], c["id"], 11)
         self.game.submit(self.p2["token"], c["id"], 5)
         ps = self.game.s["players"]
-        self.assertEqual(ps[0]["budget"], 55)
-        self.assertEqual(ps[1]["budget"], 65)
+        self.assertEqual(ps[0]["budget"], 10)
+        self.assertEqual(ps[1]["budget"], 20)
+        self.assertEqual([p["stats"]["bid_total"] for p in ps], [10, 5])
+        self.assertEqual([p["stats"]["spent"] for p in ps], [10, 0])
         self.assertEqual(ps[1]["stats"]["auctions"], 1)
 
     def test_ephemeral_state_mode_for_serverless_requests(self):
@@ -45,24 +47,17 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(restored.s["room"], game.s["room"])
         self.assertEqual(restored.s["revision"], game.s["revision"])
 
-    def test_equal_bids_start_duel(self):
+    def test_equal_lowest_bids_use_lottery(self):
+        third = self.game.join(self.game.s["room"], "Aap Drie")
         c = self.active("auction")
         self.game.submit(self.p1["token"], c["id"], 0)
         self.game.submit(self.p2["token"], c["id"], 0)
-        self.assertEqual(c["phase"], "tie_reveal")
-        self.assertEqual(set(c["tie_ids"]), {self.p1["id"], self.p2["id"]})
-        self.game.advance()
-        self.assertEqual(c["phase"], "tie_prepare")
-        self.assertGreaterEqual(c["prepare_until"], __import__("time").time() + 7)
-        with self.assertRaises(ValueError):
-            self.game.host_action("start_duel", {})
-        c["prepare_until"] = 0
-        self.game.host_action("start_duel", {})
-        self.assertEqual(c["phase"], "tie_duel")
-        c["go_at"] = 0
-        self.game.submit(self.p1["token"], c["id"], 220)
-        self.game.submit(self.p2["token"], c["id"], 310)
-        self.assertEqual(c["results"]["loser"], self.p2["id"])
+        self.game.submit(third["token"], c["id"], 20)
+        self.assertEqual(c["phase"], "results")
+        self.assertEqual(set(c["results"]["lottery_ids"]), {self.p1["id"], self.p2["id"]})
+        self.assertIn(c["results"]["loser"], c["results"]["lottery_ids"])
+        self.assertEqual(sum(p["stats"]["auctions"] for p in self.game.s["players"]), 1)
+        self.assertEqual(self.game.s["players"][2]["budget"], 0)
 
     def test_christmas_session_keeps_content_and_removes_test_results(self):
         catalog = self.game.s["catalog"]
@@ -75,6 +70,8 @@ class RulesTests(unittest.TestCase):
         self.assertIsNone(self.game.s["current"])
         self.assertEqual(self.game.s["catalog"], catalog)
         self.assertEqual(self.game.s["settings"], settings)
+        self.assertEqual(len(self.game.s["schedule"]), 17)
+        self.assertEqual(self.game.s["settings"]["budget"], 20)
         with self.assertRaises(ValueError):
             self.game.host_action("seed_bots", {})
 
@@ -87,13 +84,71 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(self.game.s["players"][0]["score"], 15)
         self.assertEqual(c["results"]["bonus_points"][self.p1["id"]], 5)
 
+    def test_minigame_sips_are_awarded_once_and_survive_reconnect(self):
+        third = self.game.join(self.game.s["room"], "Aap Drie")
+        c = self.active("perfect20")
+        c["started_at"] = now() - 21
+        for person, seconds in ((self.p1, 20), (self.p2, 22), (third, 25)):
+            self.game.submit(person["token"], c["id"], seconds)
+        self.assertEqual(c["results"]["sips"], {self.p1["id"]: 7, self.p2["id"]: 6, third["id"]: 5})
+        self.assertEqual([p["budget"] for p in self.game.s["players"]], [27, 26, 25])
+        restored = Game(self.game.db)
+        self.assertEqual([p["budget"] for p in restored.s["players"]], [27, 26, 25])
+        restored.public_state(self.p1["token"])
+        self.assertEqual([p["budget"] for p in restored.s["players"]], [27, 26, 25])
+        restored.host_action("replay", {})
+        self.assertEqual([p["budget"] for p in restored.s["players"]], [20, 20, 20])
+
+    def test_ten_player_sip_distribution(self):
+        people = [self.p1, self.p2] + [self.game.join(self.game.s["room"], f"Aap {i}") for i in range(3, 11)]
+        c = self.active("perfect20")
+        c["started_at"] = now() - 22
+        for index, person in enumerate(people):
+            self.game.submit(person["token"], c["id"], 20 + index * .1)
+        self.assertEqual([c["results"]["sips"][person["id"]] for person in people], [7, 6, 5, 4, 3, 3, 2, 1, 0, 0])
+        self.assertEqual([p["budget"] for p in self.game.s["players"]], [27, 26, 25, 24, 23, 23, 22, 21, 20, 20])
+
+    def test_existing_session_migrates_without_resetting_players_or_results(self):
+        old = default_state()
+        old["schema_version"] = 3
+        old["settings"]["budget"] = 65
+        old["schedule"] = ["auction", "perfect20", "auction", "rebus"]
+        old["cursor"] = 1
+        old["players"] = self.game.s["players"]
+        old["players"][0]["budget"] = 11
+        old["players"][0]["score"] = 5
+        old["history"] = [{"kind": "auction", "results": {"bids": {}}}, {"kind": "rebus", "results": {"ranks": {}}}]
+        migrated = Game(initial_state=old).s
+        self.assertEqual(migrated["settings"]["budget"], 20)
+        self.assertEqual(migrated["players"][0]["budget"], 11)
+        self.assertEqual(migrated["players"][0]["score"], 5)
+        self.assertEqual(migrated["history"], old["history"])
+        self.assertEqual(migrated["schedule"][0], "auction")
+        self.assertEqual(migrated["schedule"][1], "perfect20")
+        self.assertNotIn("rebus", migrated["schedule"][migrated["cursor"]:])
+
+    def test_auction_choice_has_no_extra_penalty(self):
+        c = self.active("auction")
+        self.game.submit(self.p1["token"], c["id"], 10)
+        self.game.submit(self.p2["token"], c["id"], 5)
+        budgets = [p["budget"] for p in self.game.s["players"]]
+        self.game.host_action("auction_choice", {"choice": "alternative"})
+        self.assertEqual(c["results"]["choice"], "alternative")
+        with self.assertRaises(ValueError):
+            self.game.submit(self.p1["token"], c["id"], "skip")
+        self.game.submit(self.p2["token"], c["id"], "skip")
+        self.assertEqual(c["results"]["choice"], "skip")
+        self.game.host_action("auction_choice", {"choice": "skip"})
+        self.assertEqual([p["budget"] for p in self.game.s["players"]], budgets)
+        self.assertEqual(self.game.s["history"][-1]["results"]["choice"], "skip")
+
     def test_host_can_correct_auction_assignment_and_task(self):
         c = self.active("auction")
         self.game.submit(self.p1["token"], c["id"], 10)
         self.game.submit(self.p2["token"], c["id"], 5)
         self.game.host_action("assignment", {"id": self.p1["id"]})
         self.game.host_action("change_task", {"text": "Nieuwe testopdracht", "alternative": "Zonder drankje"})
-        self.assertEqual([p["budget"] for p in self.game.s["players"]], [65, 60])
+        self.assertEqual([p["budget"] for p in self.game.s["players"]], [20, 15])
         self.assertEqual(c["results"]["loser"], self.p1["id"])
         self.assertEqual(c["content"]["text"], "Nieuwe testopdracht")
 

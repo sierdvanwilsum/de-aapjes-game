@@ -19,30 +19,13 @@ KINDS = {
     "geo": "GeoGuessr: De Aapjes Edition",
 }
 
-COUNTS = {"auction": 15, "perfect20": 2, "rebus": 1, "higherlower": 1,
-          "reaction": 2, "memory": 2, "closest": 1, "minority": 1, "geo": 1}
+COUNTS = {"auction": 9, "perfect20": 1, "rebus": 1, "higherlower": 1,
+          "reaction": 1, "memory": 1, "closest": 1, "minority": 1, "geo": 1}
 
 def schedule():
-    remaining = COUNTS.copy()
-    original = ["auction", "perfect20", "auction", "rebus", "auction", "higherlower",
-             "auction", "reaction", "auction", "memory", "auction", "closest",
-             "auction", "minority", "auction", "geo", "auction", "higherlower",
-             "auction", "rebus", "auction", "closest", "auction", "minority",
-             "auction", "geo", "auction", "perfect20", "auction", "higherlower",
-             "rebus", "reaction", "memory", "closest", "minority", "geo",
-             "higherlower", "higherlower"]
-    seen_series = set()
-    order = []
-    for kind in original:
-        if kind in ("higherlower", "minority", "geo", "closest", "rebus"):
-            if kind in seen_series:
-                continue
-            seen_series.add(kind)
-        order.append(kind)
-    assert len(order) == 26
-    for kind in order:
-        remaining[kind] -= 1
-    assert all(value == 0 for value in remaining.values())
+    games = ["perfect20", "rebus", "higherlower", "geo", "memory", "closest", "minority", "reaction"]
+    order = [kind for game in games for kind in ("auction", game)] + ["auction"]
+    assert len(order) == 17 and {kind: order.count(kind) for kind in COUNTS} == COUNTS
     return order
 
 # Values transcribed from the eleven screenshots in bronmateriaal/instagram.

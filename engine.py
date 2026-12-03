@@ -9,6 +9,7 @@ import sqlite3
 import threading
 import time
 import unicodedata
+from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -43,36 +44,75 @@ def settle_auction(players, bids, loser_id):
         bid = bids[player["id"]]
         if type(bid) is not int or not 0 <= bid <= player["budget"]:
             raise ValueError("Ongeldig bod")
+    winner_ids = auction_winner_ids(bids, loser_id)
+    for player in result:
+        bid = bids[player["id"]]
+        player["stats"]["bid_total"] = player["stats"].get("bid_total", 0) + bid
         if player["id"] == loser_id:
             player["stats"]["auctions"] += 1
         else:
             player["budget"] -= bid
             player["stats"]["spent"] += bid
+            if player["id"] in winner_ids:
+                player["stats"]["auction_wins"] = player["stats"].get("auction_wins", 0) + 1
     return result
+
+def auction_winner_ids(bids, assigned_id):
+    """The cheapest successful escape wins the tactical auction."""
+    paid = {pid: bid for pid, bid in bids.items() if pid != assigned_id}
+    return {pid for pid, bid in paid.items() if bid == min(paid.values())} if paid else set()
 
 def position_points(values, score_config, reverse=True):
     """Shared ranks receive the average of occupied places."""
     return rank_values(values, score_config, reverse)
 
+SIP_REWARDS = (7, 6, 5, 4, 3, 3, 2, 1, 0, 0)
+
 def default_state():
     return {"room": "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(5)),
             "players": [], "host_token": secrets.token_urlsafe(32), "catalog": copy.deepcopy(CATALOG),
             "schedule": schedule(), "cursor": 0, "counts": {k: 0 for k in KINDS}, "current": None,
-            "history": [], "settings": {"budget": 65, "points": [10, 7, 5, 3, 1, 0],
+            "history": [], "settings": {"budget": 20, "points": [10, 7, 5, 3, 1, 0],
                                       "timers": DEFAULT_TIMERS.copy(), "series_rounds": {"geo": 7, "minority": 6},
                                       "sound": True},
-            "awards_stage": -1, "revision": 0, "schema_version": 3,
+            "awards_stage": -1, "revision": 0, "schema_version": 4,
             "session_id": secrets.token_urlsafe(16), "mode": "test"}
 
 def migrate_state(state):
     """Keep old scores/history while updating only future content and schedule."""
     version = state.get("schema_version", 1)
-    if version >= 3:
+    if version >= 4:
         return False
+    if version == 3:
+        state["settings"]["budget"] = 20
+        past = state["schedule"][:state["cursor"]]
+        future = schedule()
+        for kind in past:
+            if kind in future:
+                future.remove(kind)
+        already_scheduled = Counter(past)
+        completed = Counter(item.get("kind") for item in state.get("history", []))
+        for kind, count in completed.items():
+            for _ in range(max(0, count - already_scheduled[kind])):
+                if kind in future:
+                    future.remove(kind)
+        current = state.get("current") or {}
+        if current and current.get("phase") not in ("results", "subresults") and not any(item.get("id") == current.get("id") for item in state.get("history", [])):
+            kind = current.get("kind")
+            if completed[kind] >= already_scheduled[kind] and kind in future:
+                future.remove(kind)
+        state["schedule"] = past + future
+        for player in state.get("players", []):
+            player.setdefault("stats", {}).setdefault("sips_earned", 0)
+            pid = player.get("id")
+            player["stats"].setdefault("bid_total", sum(item.get("results", {}).get("bids", {}).get(pid, 0) for item in state.get("history", []) if item.get("kind") == "auction"))
+            player["stats"].setdefault("auction_wins", sum(pid in auction_winner_ids(item.get("results", {}).get("bids", {}), item.get("results", {}).get("loser")) for item in state.get("history", []) if item.get("kind") == "auction"))
+        state["schema_version"] = 4
+        return True
     if version == 2:
         state.setdefault("session_id", secrets.token_urlsafe(16))
         state["schema_version"] = 3
-        return True
+        return migrate_state(state)
     settings = state.setdefault("settings", {})
     settings.setdefault("series_rounds", {"geo": 8, "minority": 6})
     settings["series_rounds"]["minority"] = 6
@@ -116,7 +156,7 @@ def migrate_state(state):
         p["stats"].setdefault("higherlower_best_streak", 0)
     state["schema_version"] = 3
     state.setdefault("session_id", secrets.token_urlsafe(16))
-    return True
+    return migrate_state(state)
 
 def validate_content(kind, item):
     if kind not in KINDS or not isinstance(item, dict):
@@ -170,7 +210,7 @@ def new_player(name, budget, bot=False, claimable=False):
     return {"id": secrets.token_hex(6), "token": secrets.token_urlsafe(24), "name": name[:30],
             "photo": "", "instagram": {"followers": 0, "following": 0, "posts": 0},
             "budget": budget, "score": 0, "bot": bot, "claimable": claimable,
-            "stats": {"wins": 0, "losses": 0, "auctions": 0, "spent": 0,
+            "stats": {"wins": 0, "losses": 0, "auctions": 0, "spent": 0, "sips_earned": 0, "auction_wins": 0, "bid_total": 0,
                       "positions": [], "reaction_best": None, "geo_best": None, "memory_best": 0,
                       "higherlower_correct": 0, "higherlower_best_streak": 0,
                       "geo_total": None, "geo_rounds": []}}
@@ -300,6 +340,7 @@ class Game:
                         item["answer"] = (amsterdam_today() - date.fromisoformat(item["date_origin"])).days
                 content = copy.deepcopy(series_items[0])
             self.s["current"] = {"id": secrets.token_hex(6), "kind": kind, "number": len(self.s["history"]) + 1,
+                                 "auction_number": self.s["counts"]["auction"] if kind == "auction" else None,
                                  "content": content, "phase": "intro", "started_at": None, "ends_at": None,
                                  "submissions": {}, "results": None, "paused_remaining": None,
                                  "go_at": None, "tie_ids": [], "duel": {}, "reveal_at": None,
@@ -520,6 +561,14 @@ class Game:
             self.tick()
             p = self.player(token)
             c = self.s["current"]
+            if p and c and c["id"] == round_id and c["kind"] == "auction" and c["phase"] == "results":
+                if p["id"] != c["results"]["loser"] or value not in ("accept", "alternative", "skip"):
+                    raise ValueError("Alleen de speler met de opdracht kan deze keuze maken")
+                c["results"]["choice"] = value
+                if self.s["history"] and self.s["history"][-1]["id"] == c["id"]:
+                    self.s["history"][-1]["results"]["choice"] = value
+                self._save()
+                return {"ok": True}
             if not p or not c or c["id"] != round_id or c["phase"] not in ("active", "tie_duel"):
                 raise ValueError("Deze inzending is niet meer geldig")
             expected_step = c["individual"][p["id"]]["step"] if c["phase"] == "active" and c["kind"] == "higherlower" else c.get("step_index", 0)
@@ -626,14 +675,7 @@ class Game:
                 bids.setdefault(p["id"], 0)
             low = min(bids.values())
             tied = [pid for pid, bid in bids.items() if bid == low]
-            if len(tied) > 1:
-                c["phase"] = "tie_reveal"
-                c["tie_ids"] = tied
-                c["prepare_until"] = None
-                c["go_at"] = None
-                c["ends_at"] = None
-                return
-            self._finish_auction(c, tied[0])
+            self._finish_auction(c, random.choice(tied), tied if len(tied) > 1 else [])
             return
         if c["kind"] in SERIES_KINDS:
             self._finalize_series_step(c)
@@ -819,16 +861,28 @@ class Game:
                         "rounds": copy.deepcopy(c["rounds"])}
         self._complete(c)
 
-    def _finish_auction(self, c, loser_id=None):
+    def _finish_auction(self, c, loser_id=None, lottery_ids=None):
         if loser_id is None:
             # Slowest valid tap loses; a missing tap loses to any valid tap.
             slowest = max(c["duel"].get(pid, float("inf")) for pid in c["tie_ids"])
             loser_id = random.choice([pid for pid in c["tie_ids"] if c["duel"].get(pid, float("inf")) == slowest])
         self.s["players"] = settle_auction(self.s["players"], c["submissions"], loser_id)
-        c["results"] = {"bids": c["submissions"].copy(), "loser": loser_id, "duel": c["duel"].copy()}
+        c["results"] = {"bids": c["submissions"].copy(), "loser": loser_id, "duel": c["duel"].copy(),
+                        "lottery_ids": lottery_ids or [], "auction_winners": sorted(auction_winner_ids(c["submissions"], loser_id)),
+                        "choice": None}
         self._complete(c)
 
     def _complete(self, c):
+        if c["kind"] != "auction" and c.get("results", {}).get("ranks") and not c.get("sips_awarded"):
+            rewards = {}
+            for player in self.s["players"]:
+                rank = c["results"]["ranks"][player["id"]]["rank"]
+                earned = SIP_REWARDS[rank - 1] if isinstance(rank, int) and 1 <= rank <= len(SIP_REWARDS) else 0
+                player["budget"] += earned
+                player["stats"]["sips_earned"] = player["stats"].get("sips_earned", 0) + earned
+                rewards[player["id"]] = earned
+            c["results"]["sips"] = rewards
+            c["sips_awarded"] = True
         c["phase"] = "results"
         c["reveal_at"] = now()
         c["ends_at"] = None
@@ -903,7 +957,7 @@ class Game:
             output = {"room": self.s["room"], "players": players, "current": c,
                       "server_now": now(), "revision": self.s["revision"], "cursor": self.s["cursor"],
                       "schedule_count": len(self.s["schedule"]), "kinds": KINDS,
-                      "settings": {"sound": self.s["settings"]["sound"]},
+                      "settings": {"sound": self.s["settings"]["sound"]}, "sip_rewards": list(SIP_REWARDS),
                       "me": me["id"] if me else None, "host": host,
                       "awards_stage": self.s["awards_stage"], "mode": self.s.get("mode", "test")}
             if host:
@@ -942,9 +996,13 @@ class Game:
         rules = [
             ("🏆", "De Opperaap", lambda p: p["score"], True, "punten"),
             ("🐒", "De Domste Aap", lambda p: p["score"], False, "punten"),
-            ("🍌", "De Gierige Aap", lambda p: p["budget"], True, "biedpunten over"),
-            ("💸", "De Big Spender", lambda p: p["stats"]["spent"], True, "biedpunten uitgegeven"),
+            ("🍌", "De Gierige Aap", lambda p: p["budget"], True, "slokken over"),
+            ("💸", "De Big Spender", lambda p: p["stats"]["spent"], True, "slokken betaald"),
+            ("🧾", "De Meesterbieder", lambda p: p["stats"].get("bid_total", 0), True, "slokken ingezet"),
             ("🤡", "De Clown", lambda p: p["stats"]["auctions"], True, "opdrachten"),
+            ("🍺", "De Slokkenkoning", lambda p: p["stats"].get("sips_earned", 0), True, "slokken verdiend"),
+            ("🎯", "De Veilingvos", lambda p: p["stats"].get("auction_wins", 0), True, "Auctions tactisch gewonnen"),
+            ("🎮", "De Minigamekoning", lambda p: p["score"], True, "competitiepunten"),
             ("⚡", "De Snelste Aap", lambda p: p["stats"]["reaction_best"], False, "ms"),
             ("🌍", "De Wereldreiziger", lambda p: p["stats"].get("geo_total") if p["stats"].get("geo_total") is not None else p["stats"]["geo_best"], False, "km"),
             ("🧠", "De Professor", lambda p: p["stats"]["memory_best"], True, "voorwerpen"),
@@ -1143,6 +1201,8 @@ class Game:
                     raise ValueError("Speler niet gevonden")
                 old = c["results"]["loser"]
                 if old != pid:
+                    before_winners = auction_winner_ids(c["results"]["bids"], old)
+                    after_winners = auction_winner_ids(c["results"]["bids"], pid)
                     old_p = next(p for p in self.s["players"] if p["id"] == old)
                     new_p = next(p for p in self.s["players"] if p["id"] == pid)
                     old_bid, new_bid = c["results"]["bids"][old], c["results"]["bids"][pid]
@@ -1154,9 +1214,25 @@ class Game:
                     new_p["stats"]["spent"] -= new_bid
                     old_p["stats"]["auctions"] -= 1
                     new_p["stats"]["auctions"] += 1
+                    for player in self.s["players"]:
+                        if player["id"] in before_winners - after_winners:
+                            player["stats"]["auction_wins"] = player["stats"].get("auction_wins", 0) - 1
+                        if player["id"] in after_winners - before_winners:
+                            player["stats"]["auction_wins"] = player["stats"].get("auction_wins", 0) + 1
                     c["results"]["loser"] = pid
+                    c["results"]["auction_winners"] = sorted(after_winners)
                     if self.s["history"] and self.s["history"][-1]["id"] == c["id"]:
                         self.s["history"][-1]["results"]["loser"] = pid
+                        self.s["history"][-1]["results"]["auction_winners"] = sorted(after_winners)
+            elif action == "auction_choice":
+                if not c or c["kind"] != "auction" or c["phase"] != "results":
+                    raise ValueError("Geen afgeronde veiling")
+                choice = payload.get("choice")
+                if choice not in ("accept", "alternative", "skip"):
+                    raise ValueError("Ongeldige opdrachtkeuze")
+                c["results"]["choice"] = choice
+                if self.s["history"] and self.s["history"][-1]["id"] == c["id"]:
+                    self.s["history"][-1]["results"]["choice"] = choice
             elif action == "change_task":
                 if not c or c["kind"] != "auction" or c["phase"] != "results":
                     raise ValueError("Geen afgeronde veiling")
@@ -1178,32 +1254,14 @@ class Game:
             elif action == "awards_reset":
                 self.s["awards_stage"] = -1
             elif action == "new_session":
-                old_catalog, old_settings, old_schedule, old_token = self.s["catalog"], self.s["settings"], self.s["schedule"], self.s["host_token"]
+                old_catalog, old_settings, old_token = self.s["catalog"], self.s["settings"], self.s["host_token"]
                 self.s = default_state()
-                seen = set()
-                normalized_schedule = []
-                one_game_kinds = SERIES_KINDS | ({"rebus"} if len(old_catalog.get("rebus", [])) <= 1 else set())
-                for kind in old_schedule:
-                    if kind in one_game_kinds:
-                        if kind in seen:
-                            continue
-                        seen.add(kind)
-                    normalized_schedule.append(kind)
-                self.s["catalog"], self.s["settings"], self.s["schedule"] = old_catalog, old_settings, normalized_schedule
+                self.s["catalog"], self.s["settings"], self.s["schedule"] = old_catalog, old_settings, schedule()
                 self.s["host_token"] = old_token
             elif action == "start_christmas":
-                old_catalog, old_settings, old_schedule, old_token = self.s["catalog"], self.s["settings"], self.s["schedule"], self.s["host_token"]
+                old_catalog, old_settings, old_token = self.s["catalog"], self.s["settings"], self.s["host_token"]
                 self.s = default_state()
-                seen = set()
-                normalized_schedule = []
-                one_game_kinds = SERIES_KINDS | ({"rebus"} if len(old_catalog.get("rebus", [])) <= 1 else set())
-                for kind in old_schedule:
-                    if kind in one_game_kinds:
-                        if kind in seen:
-                            continue
-                        seen.add(kind)
-                    normalized_schedule.append(kind)
-                self.s["catalog"], self.s["settings"], self.s["schedule"] = old_catalog, old_settings, normalized_schedule
+                self.s["catalog"], self.s["settings"], self.s["schedule"] = old_catalog, old_settings, schedule()
                 self.s["host_token"] = old_token
                 self.s["mode"] = "live"
             elif action == "import":

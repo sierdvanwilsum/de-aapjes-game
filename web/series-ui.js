@@ -120,6 +120,10 @@ const gameGoals = {
   closest:'Schat het juiste getal zo nauwkeurig mogelijk.',minority:'Kies de optie die volgens jou de kleinste groep kiest.',
   geo:'Bekijk samen de locatie en plaats daarna je pin op de kaart.'
 };
+const sipRewards=[7,6,5,4,3,3,2,1,0,0];
+function sipRewardGuide() {
+  return `<div class="sip-reward-guide">${(state?.sip_rewards||sipRewards).map((amount,index)=>`<span><b>${index+1}e</b> +${amount} 🍺</span>`).join('')}</div><p class="muted">Virtuele slokken om bij de volgende Auction mee te bieden. Alcoholvrij is gelijkwaardig; deelname blijft vrijwillig.</p>`;
+}
 rules.higherlower='Je krijgt twee accounts te zien. Van het eerste weet je het aantal volgers. Kies of het volgende account meer of minder volgers heeft. Een fout antwoord zet je huidige streak op nul; je hoogste streak blijft staan. Je hebt tien seconden per vraag.';
 rules.closest='Vier schatvragen vormen samen één spel. Iedereen vult per vraag één getal in. Na elke onthulling zie je de afwijking en verdien je spelpunten voor je positie. De host start de volgende vraag. Het gezamenlijke eindklassement levert één keer competitiepunten op.';
 window.renderIntro = function(c) {
@@ -131,7 +135,7 @@ window.renderIntro = function(c) {
   }
   const reward=rewardParts.join(' · ')||'Competitiepunten voor de beste spelers.';
   const penalty=[c.content.penalty_last|| (c.kind==='auction'?c.content.text:'Geen extra straf ingesteld.'),c.content.other_consequences].filter(Boolean).join(' · ');
-  return `${roundHead(c)}<section class="card wine game-guide"><div class="guide-block"><div class="eyebrow">Speluitleg</div><p>${esc(gameGoals[c.kind])}</p></div><div class="guide-block"><div class="eyebrow">Spelregels</div><p>${esc(rules[c.kind])}</p></div><div class="guide-block"><div class="eyebrow">Opdracht / challenge</div><p>${esc(challenge)}</p></div><div class="guide-block"><div class="eyebrow">Beloning</div><p>${esc(reward)}</p></div><div class="guide-block"><div class="eyebrow">Straf</div><p>${esc(penalty)}</p></div><p class="muted">${c.auto_intro?'Het spel begint vanzelf. Leg je telefoon klaar.':'Wacht tot de host de ronde start.'}</p></section>`;
+  return `${roundHead(c)}<section class="card wine game-guide"><div class="guide-block"><div class="eyebrow">Speluitleg</div><p>${esc(gameGoals[c.kind])}</p></div><div class="guide-block"><div class="eyebrow">Spelregels</div><p>${esc(rules[c.kind])}</p></div><div class="guide-block"><div class="eyebrow">Opdracht / challenge</div><p>${esc(challenge)}</p></div><div class="guide-block"><div class="eyebrow">Beloning</div>${c.kind==='auction'?`<p>${esc(reward)}</p>`:`${sipRewardGuide()}<p>${esc(reward)}</p>`}</div><div class="guide-block"><div class="eyebrow">${c.kind==='auction'?'Vrijwillig':'Overige afspraken'}</div><p>${c.kind==='auction'?`Opdrachten en drinken zijn vrijwillig. Je mag overslaan of een alcoholvrij alternatief kiezen zonder extra straf. Alternatief: ${esc(c.content.alternative||'Kies zelf een passende uitvoering.')}`:esc(penalty)}</p></div><p class="muted">${c.auto_intro?'Het spel begint vanzelf. Leg je telefoon klaar.':'Wacht tot de host de ronde start.'}</p></section>`;
 };
 rules.geo = 'Bekijk eerst samen het beeld op de tv. Pas als de host de gokfase start, verschijnt de kaart op je telefoon en begint de timer. Alle geselecteerde locaties vormen samen één spel; de totale afstand telt.';
 
@@ -170,7 +174,7 @@ function feedbackBanner(good,title,detail='') {
 function personalOutcome(c,me) {
   const r=c.results, d=r?.detail?.[me.id];
   if(!r||r.skipped) return '';
-  if(c.kind==='auction') return feedbackBanner(null,r.loser===me.id?'Jij voert de opdracht uit':'Je bod is betaald',`Jouw bod: ${r.bids[me.id]??0} biedpunten.`);
+  if(c.kind==='auction') return feedbackBanner(null,r.loser===me.id?'Jij voert de opdracht uit':'Je bod is betaald',`Jouw bod: ${r.bids[me.id]??0} slokken.`);
   if(!d) return '';
   if(c.phase==='subresults') {
     if(c.kind==='higherlower') return d.guess==null?feedbackBanner(null,'Geen antwoord gegeven','Je doet mee aan de volgende vraag.'):feedbackBanner(d.correct,d.correct?'Goed geraden!':'Fout geraden',d.correct?'Je antwoord telt mee.':'Je doet mee aan de volgende vraag.');
@@ -320,7 +324,7 @@ window.renderResults = function(c,tv) {
 };
 
 function awardStats(player) {
-  return `<span>🏆 ${player.score} punten</span><span>🎮 ${player.stats.wins} gewonnen</span><span>🍌 ${player.budget} biedpunten</span><span>🔨 ${player.stats.auctions} opdrachten</span>`;
+  return `<span>🏆 ${player.score} punten</span><span>🎮 ${player.stats.wins} minigames gewonnen</span><span>🍺 ${player.stats.sips_earned||0} slokken verdiend</span><span>🧾 ${player.stats.bid_total||0} ingezet · 💸 ${player.stats.spent} betaald</span><span>🍺 ${player.budget} over</span><span>🎯 ${player.stats.auction_wins||0} Auctions gewonnen</span><span>🔨 ${player.stats.auctions} opdrachten gekregen</span>`;
 }
 function awardPlayerCard(player, rank, title='') {
   return `<div class="card wine award-reveal-card"><span class="round-banner">${title||'Plaats '+rank}</span>${avatar(player,'large')}<h2>${esc(player.name)}</h2><div class="award-stats">${awardStats(player)}</div></div>`;
@@ -342,7 +346,7 @@ window.renderAwards = function() {
   if(step.type==='underaap') return `${head}<div class="banana-rain" aria-hidden="true">🍌 🍌 🍌 🍌 🍌 🍌</div>${awardPlayerCard(playerOf(step.player),step.rank,'DE ONDERAAP VAN 2026 🍌🐒')}<p class="center muted">Een legendarische laatste plaats.</p>`;
   if(step.type==='full') {
     const ranked=[...state.players].sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name));
-    return `${head}<div class="card"><h2 class="section-title">Het volledige eindklassement</h2><div class="result-list">${ranked.map((p,i)=>playerLine(p,`🏆 ${p.score} punten`,`🎮 ${p.stats.wins} gewonnen · 🔨 ${p.stats.auctions} opdrachten · 🍌 ${p.budget} biedpunten`,`#${i+1}`)).join('')}</div></div>`;
+    return `${head}<div class="card"><h2 class="section-title">Het volledige eindklassement</h2><div class="result-list">${ranked.map((p,i)=>playerLine(p,`🏆 ${p.score} competitiepunten`,`🍺 ${p.stats.sips_earned||0} verdiend · 🧾 ${p.stats.bid_total||0} ingezet · 💸 ${p.stats.spent} betaald · 🍺 ${p.budget} over · 🎯 ${p.stats.auction_wins||0} Auctions gewonnen · 🔨 ${p.stats.auctions} opdrachten`,`#${i+1}`)).join('')}</div></div>`;
   }
   const award=state.awards?.[step.index], player=playerOf(award?.player);
   if(!award||!player) return head;
@@ -368,10 +372,11 @@ function renderControl() {
   else {action='<button class="btn full" disabled>Wacht op de uitslag…</button>';guide='De ronde sluit vanzelf als iedereen klaar is of de timer afloopt.';}
   const canFinish=c&&(['active','reveal_pending','tie_duel'].includes(c.phase)||(c.phase==='paused'&&['active','tie_duel'].includes(c.previous_phase)));
   const finishButton=c?`<button class="btn secondary small" data-host="finish_round" ${canFinish?'':'disabled title="Start eerst de speelronde"'}>${c.phase==='results'?'Ronde afgerond':'Ronde afronden'}</button>`:'';
+  const auctionChoice=c?.kind==='auction'&&c.phase==='results'?`<div class="card auction-choice"><div class="eyebrow">Vrijwillige opdrachtkeuze</div><p>${esc(nameOf(c.results.loser))} kiest zelf wat hij doet. Geen van deze keuzes geeft extra straf.</p><div class="button-row"><button class="btn secondary small" data-action="auction-choice" data-auction-choice="accept">Ik doe de opdracht</button><button class="btn secondary small" data-action="auction-choice" data-auction-choice="alternative">Alcoholvrij alternatief</button><button class="btn secondary small" data-action="auction-choice" data-auction-choice="skip">Ik sla over</button></div></div>`:'';
   const extra=(awards?'<button class="btn secondary small" data-host="awards_reset">Sluit Award Show</button>':`${c?.phase==='results'?'<button class="btn secondary small" data-host="replay">Speel opnieuw</button>':''}${c&&['active','countdown','tie_duel'].includes(c.phase)?'<button class="btn secondary small" data-host="pause">Pauzeer</button>':''}${finishButton}${c&&c.phase!=='results'?'<button class="btn secondary small" data-host="skip">Sla spel over</button>':''}`)+'<button class="btn secondary small" data-action="test-sound">🔊 Test tv-geluid</button>';
   const playerToken=localStorage.getItem('aapjes-player-token');
   const playerPanel=playerToken?`<details id="control-player-panel" class="control-player"><summary>📱 Speel zelf mee op deze laptop</summary><p class="muted">Hier kun je als je aangemelde speler antwoorden. Klap dit dicht wanneer de tv gespiegeld wordt, zodat je keuze geheim blijft.</p><iframe id="control-player-frame" title="Jouw spelerpagina" src="/?screen=player&amp;room=${encodeURIComponent(state.room)}"></iframe></details>`:`<p class="muted">Wil je zelf meespelen? Open de spelerpagina op je telefoon en meld je aan met je eigen naam.</p>`;
-  return `<div class="control-layout" data-room="${esc(state.room)}"><section id="control-stage" data-stage-key="${esc(c?.kind==='geo'&&c.phase==='preview'?c.id+':'+c.step_index+':'+(c.content.local_file||'')+':'+localGeoVersion:'')}" class="control-stage" aria-label="Live tv-presentatie">${renderTV()}</section><aside class="control-dock card"><div class="eyebrow">Live regie · kamer ${esc(state.room)}</div><h2 id="control-title" class="section-title">${awards?'De grote finale':c?`Spel ${c.number} · ${esc(state.kinds[c.kind])}`:'De kerstshow'}</h2><p id="control-status" class="muted">${c?.series_total>1?`${c.kind==='geo'?'Locatie':'Vraag'} ${c.step_index+1} van ${c.series_total} · `:''}${awards?'Prijsuitreiking':c?esc(phaseName(c.phase)):'Lobby'} · alle schermen verbonden</p><div id="control-actions" class="control-actions">${action}<p class="muted control-guide">${guide}</p></div>${renderLocalGeoPanel()}<details id="control-extra" class="control-extra"><summary>Extra regie en instellingen</summary><div class="control-extra-buttons">${extra}</div><div class="control-links"><a class="btn secondary small" href="/?screen=host" target="_blank" rel="noopener">Bewerk inhoud en instellingen</a><a class="btn secondary small" href="/?screen=player&amp;room=${encodeURIComponent(state.room)}" target="_blank" rel="noopener">Open spelerpagina</a><a class="btn secondary small" href="/?screen=tv" target="_blank" rel="noopener">Tv zonder knoppen</a></div></details>${playerPanel}</aside></div>`;
+  return `<div class="control-layout" data-room="${esc(state.room)}"><section id="control-stage" data-stage-key="${esc(c?.kind==='geo'&&c.phase==='preview'?c.id+':'+c.step_index+':'+(c.content.local_file||'')+':'+localGeoVersion:'')}" class="control-stage" aria-label="Live tv-presentatie">${renderTV()}</section><aside class="control-dock card"><div class="eyebrow">Live regie · kamer ${esc(state.room)}</div><h2 id="control-title" class="section-title">${awards?'De grote finale':c?`Spel ${c.number} · ${esc(state.kinds[c.kind])}`:'De kerstshow'}</h2><p id="control-status" class="muted">${c?.series_total>1?`${c.kind==='geo'?'Locatie':'Vraag'} ${c.step_index+1} van ${c.series_total} · `:''}${awards?'Prijsuitreiking':c?esc(phaseName(c.phase)):'Lobby'} · alle schermen verbonden</p><div id="control-actions" class="control-actions">${action}${auctionChoice}<p class="muted control-guide">${guide}</p></div>${renderLocalGeoPanel()}<details id="control-extra" class="control-extra"><summary>Extra regie en instellingen</summary><div class="control-extra-buttons">${extra}</div><div class="control-links"><a class="btn secondary small" href="/?screen=host" target="_blank" rel="noopener">Bewerk inhoud en instellingen</a><a class="btn secondary small" href="/?screen=player&amp;room=${encodeURIComponent(state.room)}" target="_blank" rel="noopener">Open spelerpagina</a><a class="btn secondary small" href="/?screen=tv" target="_blank" rel="noopener">Tv zonder knoppen</a></div></details>${playerPanel}</aside></div>`;
 }
 const previousHost = window.renderHost;
 window.renderHost = function() {
@@ -438,13 +443,43 @@ function locationSourceTile(file) {
   return `<div class="source-photo source-media-card">${preview}<span>${esc(file.name)}</span><button type="button" class="btn small" data-source-url="${esc(file.url)}">Kies dit bestand</button></div>`;
 }
 
+let lastAnimatedSipRound='';
+function animateSipRewards() {
+  const c=state?.current;
+  if(!c||c.phase!=='results'||!c.results?.sips||lastAnimatedSipRound===c.id)return;
+  lastAnimatedSipRound=c.id;
+  document.querySelectorAll('[data-sip-from][data-sip-to]').forEach(node=>{
+    const from=Number(node.dataset.sipFrom),to=Number(node.dataset.sipTo);
+    if(!Number.isFinite(from)||!Number.isFinite(to))return;
+    node.textContent=String(from);
+    const start=performance.now();
+    const frame=time=>{
+      const progress=Math.min(1,(time-start)/1400);
+      node.textContent=String(Math.round(from+(to-from)*(1-(1-progress)**3)));
+      if(progress<1)requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+}
 const previousRewardResults = window.renderResults;
+const previousPersonalOutcome = window.personalOutcome;
+window.personalOutcome = function(c,me) {
+  const base=previousPersonalOutcome(c,me);
+  const earned=c.phase==='results'?c.results?.sips?.[me.id]:undefined;
+  if(earned===undefined) return base;
+  const rank=c.results.ranks?.[me.id]?.rank;
+  return `<div class="feedback-card feedback-good sip-personal"><strong>🍺 ${rank?`#${rank} · `:''}+${earned} slokken verdiend</strong><span>${me.budget-earned} → ${me.budget} slokken beschikbaar voor de Auction</span></div>${base}`;
+};
 window.renderResults = function(c,tv) {
   const html=previousRewardResults(c,tv);
   if(c.phase!=='results'||!c.results||c.results.skipped) return html;
   const x=c.content, lines=[];
   if(c.kind==='auction') {
     if(x.penalty_last||x.text) lines.push(`<p><strong>Opdracht voor ${esc(nameOf(c.results.loser))}:</strong> ${esc(x.penalty_last||x.text)}</p>`);
+    const choice={accept:'De speler kiest de opdracht.',alternative:'De speler kiest een alcoholvrij of ander alternatief.',skip:'De speler slaat de opdracht over. Geen extra straf.'}[c.results.choice]||'De speler kiest zelf of hij de opdracht doet, een alternatief neemt of overslaat.';
+    lines.push(`<p><strong>Vrijwillige keuze:</strong> ${choice}</p>`);
+    if(c.results.lottery_ids?.length) lines.push(`<p><strong>Loting bij gelijk laagste bod:</strong> ${c.results.lottery_ids.map(nameOf).map(esc).join(' · ')}</p>`);
+    lines.push(`<div class="result-list">${[...state.players].sort((a,b)=>a.budget-b.budget).map(p=>playerLine(p,`🍺 ${p.budget} slokken over`,`Bod: ${c.results.bids[p.id]} · ${p.id===c.results.loser?'opdracht aangeboden':'bod betaald'}`)).join('')}</div>`);
   } else if(c.results.ranks) {
     const ranks=Object.entries(c.results.ranks);
     for(const [rank,field,label] of [[1,'reward_first','Winnaar'],[2,'reward_second','Tweede plaats'],[3,'reward_third','Derde plaats']]) {
@@ -459,7 +494,9 @@ window.renderResults = function(c,tv) {
   for(const [rank,field] of [[1,'bonus_points_first'],[2,'bonus_points_second'],[3,'bonus_points_third']]) {
     if(Number(x[field])>0) for(const [id] of Object.entries(c.results.ranks||{}).filter(([,v])=>v.rank===rank)) lines.push(`<p><strong>${esc(nameOf(id))}:</strong> +${Number(x[field]).toLocaleString('nl-NL')} virtuele punten</p>`);
   }
-  return html+(lines.length?`<section class="card wine"><h2 class="section-title">Beloningen en opdrachten</h2>${lines.join('')}</section>`:'');
+  const sipRows=c.kind==='auction'||!c.results.sips?'':`<section class="card wine sip-results"><div class="eyebrow center">Feestelijk beloningsmoment</div><h2 class="section-title center">🍺 Slokken verdiend</h2><div class="result-list">${sortedByRanks(c.results.ranks).map(p=>{const earned=c.results.sips[p.id]||0,rank=c.results.ranks[p.id].rank;return `<div class="sip-result-row"><span class="rank">#${rank||'—'}</span>${avatar(p,'small')}<b>${esc(p.name)}</b><strong class="sip-gain">+${earned} SLOKKEN 🍺</strong><span class="sip-budget">${p.budget-earned} → <b data-sip-from="${p.budget-earned}" data-sip-to="${p.budget}">${p.budget}</b> slokken</span></div>`;}).join('')}</div><p class="muted center">De host start de volgende Auction wanneer iedereen de uitslag heeft gezien.</p></section>`;
+  const playerChoice=c.kind==='auction'&&!tv&&state.me===c.results.loser?`<section class="card wine center"><h2 class="section-title">Jouw vrijwillige keuze</h2><p>Je kunt de opdracht doen, een alcoholvrij alternatief kiezen of overslaan. Geen keuze kost extra slokken.</p><div class="button-row"><button class="btn secondary" data-action="auction-choice-player" data-auction-choice="accept">Ik doe de opdracht</button><button class="btn secondary" data-action="auction-choice-player" data-auction-choice="alternative">Alcoholvrij alternatief</button><button class="btn secondary" data-action="auction-choice-player" data-auction-choice="skip">Ik sla over</button></div></section>`:'';
+  return html+sipRows+(lines.length?`<section class="card wine"><h2 class="section-title">Beloningen en opdrachten</h2>${lines.join('')}</section>`:'')+playerChoice;
 };
 window.chooseSource = async function(field) {
   if(selectedKind!=='geo' || !['video','image'].includes(field)) return previousChooseSource(field);

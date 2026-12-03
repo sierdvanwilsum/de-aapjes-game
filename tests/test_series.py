@@ -252,12 +252,14 @@ class SeriesTests(unittest.TestCase):
     def test_closest_four_questions_count_as_one_game(self):
         c = self.begin("closest")
         self.assertEqual(c["series_total"], 4)
+        starting_budgets = [p["budget"] for p in self.game.s["players"]]
         for index in range(4):
             answer = c["content"]["answer"]
             self.assertNotIn("answer", self.game.public_state(self.people[0]["token"])["current"]["content"])
             for person, guess in zip(self.people, (answer, answer + 1, answer + 100)):
                 self.game.submit(person["token"], c["id"], guess, index)
             self.assertEqual(c["phase"], "subresults")
+            self.assertEqual([p["budget"] for p in self.game.s["players"]], starting_budgets)
             self.assertEqual(c["results"]["detail"][self.people[0]["id"]]["deviation"], 0)
             self.assertEqual(c["results"]["standings"][self.people[0]["id"]], (index + 1) * 10)
             self.assertEqual([p["score"] for p in self.game.s["players"]], [0, 0, 0])
@@ -267,6 +269,9 @@ class SeriesTests(unittest.TestCase):
                 self.assertEqual(c["step_index"], index + 1)
         self.game.advance()
         self.assertEqual(c["phase"], "results")
+        self.assertEqual(len(c["results"]["sips"]), len(self.people))
+        self.assertEqual([p["budget"] for p in self.game.s["players"]],
+                         [starting_budgets[i] + c["results"]["sips"][p["id"]] for i, p in enumerate(self.game.s["players"])])
         self.assertEqual(len(c["results"]["rounds"]), 4)
         self.assertEqual([p["score"] for p in self.game.s["players"]], [10, 7, 0])
         self.assertEqual(len(self.game.s["history"]), 1)
@@ -430,8 +435,10 @@ class SeriesTests(unittest.TestCase):
 
     def test_default_schedule_has_one_full_game_each(self):
         order = schedule()
-        self.assertEqual(len(order), 26)
-        for kind in ("higherlower", "minority", "geo", "closest", "rebus"):
+        self.assertEqual(order, ["auction", "perfect20", "auction", "rebus", "auction", "higherlower",
+                                 "auction", "geo", "auction", "memory", "auction", "closest", "auction",
+                                 "minority", "auction", "reaction", "auction"])
+        for kind in ("perfect20", "rebus", "higherlower", "geo", "memory", "closest", "minority", "reaction"):
             self.assertEqual(order.count(kind), 1)
 
 if __name__ == "__main__":
