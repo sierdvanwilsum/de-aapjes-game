@@ -49,7 +49,10 @@ assert(controlGeo.renderControl().includes('Ronde afgerond'),'Na de uitslag moet
 localRound.phase='preview';localRound.results=null;
 controlGeo.setState(mkState({...localRound,kind:'rebus',content:sample.catalog.rebus[0],phase:'active'}));
 finishButton=controlGeo.renderControl().match(/<button[^>]*>Ronde afronden<\/button>/)?.[0];
-assert(finishButton?.includes('disabled'),'Rebus mag niet voortijdig worden onthuld via extra regie');
+assert(finishButton&&!finishButton.includes('disabled')&&finishButton.includes('data-host="finish_round"'),'Host moet een lopende rebusronde kunnen afronden');
+controlGeo.setState(mkState({...localRound,kind:'higherlower',content:{first:sample.catalog.higherlower[0],second:sample.catalog.higherlower[1]},phase:'active'}));
+finishButton=controlGeo.renderControl().match(/<button[^>]*>Ronde afronden<\/button>/)?.[0];
+assert(finishButton&&!finishButton.includes('disabled'),'Host moet Instagram Higher or Lower kunnen afronden');
 const phoneGeo=makeApp('player');phoneGeo.setState(mkState(localRound));
 assert(!phoneGeo.renderGeoPreview(localRound,false).includes('locatie.mp4'),'Telefoon mag lokaal mediabestand niet tonen');
 let rendered=0;

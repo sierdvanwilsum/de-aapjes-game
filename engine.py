@@ -958,6 +958,36 @@ class Game:
             if action == "start":
                 self.start_round(payload.get("kind"))
                 return
+            if action == "finish_round":
+                if not c or c["phase"] not in ("active", "paused", "reveal_pending", "tie_duel") or (c["phase"] == "paused" and c.get("previous_phase") not in ("active", "tie_duel")):
+                    raise ValueError("Start eerst de speelronde")
+                if c["phase"] == "paused":
+                    c["phase"] = c.pop("previous_phase")
+                    c.pop("paused_remaining", None)
+                    c.pop("paused_at", None)
+                if c["phase"] == "reveal_pending":
+                    c["phase"] = "active"
+                if c["phase"] == "tie_duel":
+                    self._finish_auction(c)
+                elif c["kind"] == "higherlower":
+                    for p in self.s["players"]:
+                        pid = p["id"]
+                        progress = c["individual"][pid]
+                        for step in range(len(c["aggregate"][pid]["answers"]), len(c["series_items"])):
+                            progress["step"] = step
+                            progress["reveal_until"] = None
+                            self._higherlower_answer(c, pid, None)
+                        progress["done"] = True
+                        c["submissions"][pid] = True
+                    c["rounds"] = [{"content": copy.deepcopy(item),
+                                    "detail": {pid: copy.deepcopy(c["aggregate"][pid]["answers"][index])
+                                               for pid in c["individual"]}}
+                                   for index, item in enumerate(c["series_items"])]
+                    self._finish_series(c)
+                else:
+                    self._finalize(c)
+                self._save()
+                return
             if action == "advance":
                 self.advance()
                 return

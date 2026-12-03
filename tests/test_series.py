@@ -207,6 +207,48 @@ class SeriesTests(unittest.TestCase):
         self.assertGreater(c["results"]["ranks"][self.people[1]["id"]]["rank"], 1)
         self.assertIsNone(c["results"]["detail"][self.people[1]["id"]]["seconds"])
 
+    def test_host_can_finish_rebus_early_and_reveal_only_after_click(self):
+        c = self.begin("rebus")
+        self.game.submit(self.people[0]["token"], c["id"], "verkeerd antwoord")
+        self.game.submit(self.people[0]["token"], c["id"], "bronetuitdebioscaptainamaricasivalwat")
+        before = self.game.public_state(self.people[1]["token"])["current"]
+        self.assertNotIn("caption_image", json.dumps(before))
+        self.game.host_action("finish_round", {})
+        self.assertEqual(c["phase"], "results")
+        self.assertEqual(len(c["results"]["detail"][self.people[0]["id"]]["attempts"]), 2)
+        self.assertIn("caption_image", c["content"])
+        scores = [p["score"] for p in self.game.s["players"]]
+        with self.assertRaises(ValueError):
+            self.game.host_action("finish_round", {})
+        self.assertEqual([p["score"] for p in self.game.s["players"]], scores)
+
+    def test_host_can_finish_instagram_early_without_double_scoring(self):
+        c = self.begin("higherlower")
+        first = c["series_items"][0]
+        correct = "higher" if first["second"]["followers"] > first["first"]["followers"] else "lower"
+        self.game.submit(self.people[0]["token"], c["id"], correct, 0)
+        self.game.host_action("finish_round", {})
+        self.assertEqual(c["phase"], "results")
+        self.assertEqual(len(c["results"]["rounds"]), c["series_total"])
+        self.assertEqual(c["results"]["detail"][self.people[0]["id"]]["correct"], 1)
+        self.assertEqual(c["results"]["detail"][self.people[1]["id"]]["correct"], 0)
+        scores = [p["score"] for p in self.game.s["players"]]
+        with self.assertRaises(ValueError):
+            self.game.host_action("finish_round", {})
+        self.assertEqual([p["score"] for p in self.game.s["players"]], scores)
+
+    def test_host_can_finish_paused_question_but_not_countdown(self):
+        self.game.start_round("closest")
+        self.game.advance()
+        self.game.host_action("pause", {})
+        with self.assertRaises(ValueError):
+            self.game.host_action("finish_round", {})
+        self.game.host_action("resume", {})
+        self.game.advance()
+        self.game.host_action("pause", {})
+        self.game.host_action("finish_round", {})
+        self.assertEqual(self.game.s["current"]["phase"], "subresults")
+
     def test_closest_four_questions_count_as_one_game(self):
         c = self.begin("closest")
         self.assertEqual(c["series_total"], 4)
