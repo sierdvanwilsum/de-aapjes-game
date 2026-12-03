@@ -31,6 +31,12 @@ const localRound={id:'local-geo',kind:'geo',number:1,content:{...sample.catalog.
 controlGeo.setState(mkState(localRound));
 assert(controlGeo.renderControl().includes('Selecteer lokale mediamap'),'Host mist lokale mapselectie');
 assert(controlGeo.renderGeoPreview(localRound,true).includes('Lokaal bestand ontbreekt'),'Ontbrekend lokaal bestand wordt niet gemeld');
+let finishButton=controlGeo.renderControl().match(/<button[^>]*>Ronde afronden<\/button>/)?.[0];
+assert(finishButton?.includes('disabled'),'Ronde afronden mag tijdens videovoorvertoning niet de gokfase starten');
+localRound.phase='active';
+finishButton=controlGeo.renderControl().match(/<button[^>]*>Ronde afronden<\/button>/)?.[0];
+assert(finishButton&&!finishButton.includes('disabled'),'Ronde afronden moet tijdens de actieve gokfase beschikbaar zijn');
+localRound.phase='preview';
 controlGeo.setLocalFiles([['locatie.mp4','blob:lokale-video']]);
 assert(controlGeo.findLocalGeo(localRound.content.local_file)?.key==='locatie.mp4','Videomap zelf selecteren moet opgeslagen pad herkennen');
 assert(controlGeo.renderGeoPreview(localRound,true).includes('blob:lokale-video'),'Lokale video wordt na mapselectie niet getoond');
@@ -38,6 +44,12 @@ controlGeo.setLocalFiles([['vakantie/locatie.mp4','blob:een'],['feest/locatie.mp
 assert(!controlGeo.findLocalGeo(localRound.content.local_file),'Dubbele bestandsnamen mogen niet automatisch worden gekoppeld');
 controlGeo.setLocalFiles(sample.catalog.geo.map((item,index)=>[item.local_file.split('/').pop(),'blob:video-'+index]));
 assert(controlGeo.renderControl().includes('7/7 gekoppeld'),"Zeven video's uit de rechtstreeks gekozen videomap moeten automatisch koppelen");
+localRound.phase='results';localRound.results={skipped:true};
+assert(controlGeo.renderControl().includes('Ronde afgerond'),'Na de uitslag moet duidelijk zijn dat de ronde al klaar is');
+localRound.phase='preview';localRound.results=null;
+controlGeo.setState(mkState({...localRound,kind:'rebus',content:sample.catalog.rebus[0],phase:'active'}));
+finishButton=controlGeo.renderControl().match(/<button[^>]*>Ronde afronden<\/button>/)?.[0];
+assert(finishButton?.includes('disabled'),'Rebus mag niet voortijdig worden onthuld via extra regie');
 const phoneGeo=makeApp('player');phoneGeo.setState(mkState(localRound));
 assert(!phoneGeo.renderGeoPreview(localRound,false).includes('locatie.mp4'),'Telefoon mag lokaal mediabestand niet tonen');
 let rendered=0;
