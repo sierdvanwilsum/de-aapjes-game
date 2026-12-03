@@ -155,8 +155,8 @@ def validate_content(kind, item):
         if "images" in item and (not isinstance(item["images"], list) or len(item["images"]) != 2):
             raise ValueError("Voeg twee afbeeldingen toe")
     elif kind == "geo":
-        if not item.get("image") and not item.get("video"):
-            raise ValueError("Voeg een foto of video van de locatie toe")
+        if not item.get("image") and not item.get("video") and not item.get("local_file"):
+            raise ValueError("Voeg een foto, video of lokale bestandsnaam van de locatie toe")
         lat, lng = float(item.get("lat", 999)), float(item.get("lng", 999))
         if not -90 <= lat <= 90 or not -180 <= lng <= 180:
             raise ValueError("Zet de juiste pin op de kaart")
@@ -332,6 +332,15 @@ class Game:
             elif c["phase"] == "active":
                 if c["kind"] == "higherlower":
                     raise ValueError("De Instagramreeks loopt automatisch per speler")
+                if c["kind"] == "rebus":
+                    if now() < c["ends_at"] and len(c["submissions"]) < len(self.s["players"]):
+                        raise ValueError("Wacht tot iedereen de rebus heeft opgelost of de tijd voorbij is")
+                    c["phase"] = "reveal_pending"
+                    c["ends_at"] = None
+                else:
+                    self._finalize(c)
+            elif c["phase"] == "reveal_pending" and c["kind"] == "rebus":
+                c["phase"] = "active"
                 self._finalize(c)
             elif c["phase"] == "subresults":
                 if c["step_index"] + 1 >= c["series_total"]:
@@ -460,7 +469,11 @@ class Game:
                 all_done = len(c["submissions"]) == len(self.s["players"])
                 reaction_ready = c["kind"] != "reaction" or now() >= max(c["started_at"] + 20, c["go_at"] + 3)
                 if now() >= c["ends_at"] or (all_done and reaction_ready):
-                    self._finalize(c)
+                    if c["kind"] == "rebus":
+                        c["phase"] = "reveal_pending"
+                        c["ends_at"] = None
+                    else:
+                        self._finalize(c)
                     changed = True
             elif c["phase"] == "tie_duel":
                 if now() >= c["ends_at"] or len(c["duel"]) == len(c["tie_ids"]):
@@ -587,7 +600,11 @@ class Game:
                 value = {"lat": lat, "lng": lng}
             c["submissions"][p["id"]] = value
             if len(c["submissions"]) == len(self.s["players"]) and (c["kind"] != "reaction" or now() >= max(c["started_at"] + 20, c["go_at"] + 3)):
-                self._finalize(c)
+                if c["kind"] == "rebus":
+                    c["phase"] = "reveal_pending"
+                    c["ends_at"] = None
+                else:
+                    self._finalize(c)
             self._save()
             return {"correct": feedback}
 
@@ -852,6 +869,7 @@ class Game:
                     if c["kind"] == "geo" and me:
                         c["content"].pop("image", None)
                         c["content"].pop("video", None)
+                        c["content"].pop("local_file", None)
                     if c["kind"] == "higherlower":
                         if not c.get("my_feedback", {}).get("reveal"):
                             c["content"]["second"].pop("followers", None)

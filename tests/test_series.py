@@ -57,6 +57,20 @@ class SeriesTests(unittest.TestCase):
         self.assertNotIn("video", active_phone["content"])
         self.assertNotIn("image", active_phone["content"])
 
+    def test_geo_local_file_mapping_stays_in_catalog_and_off_player_phone(self):
+        item = dict(self.game.s["catalog"]["geo"][0])
+        item.pop("image", None)
+        item.pop("video", None)
+        item["local_file"] = "vakantie/locatie-01.mp4"
+        self.game.host_action("catalog", {"kind": "geo", "index": 0, "item": item})
+        self.game.start_round("geo")
+        self.game.advance()
+        phone = self.game.public_state(self.people[0]["token"])["current"]
+        host = self.game.public_state(self.game.s["host_token"])["current"]
+        self.assertNotIn("local_file", phone["content"])
+        self.assertEqual(host["content"]["local_file"], "vakantie/locatie-01.mp4")
+        self.assertEqual(self.game.s["catalog"]["geo"][0]["location"], item["location"])
+
     def test_simple_host_next_runs_geo_video_guess_result_then_next_video(self):
         self.game.start_round("geo")
         c = self.game.s["current"]
@@ -136,7 +150,17 @@ class SeriesTests(unittest.TestCase):
         self.assertAlmostEqual(c["results"]["detail"][self.people[0]["id"]]["deviation"], .141)
 
     def test_rebus_keeps_wrong_attempts_secret_until_result(self):
-        c = self.begin("rebus")
+        self.game.start_round("rebus")
+        intro = self.game.public_state(self.people[0]["token"])["current"]
+        self.assertNotIn("image", intro["content"])
+        self.assertNotIn("caption_image", json.dumps(intro))
+        self.game.advance()
+        countdown = self.game.public_state(self.people[0]["token"])["current"]
+        self.assertNotIn("image", countdown["content"])
+        self.game.advance()
+        c = self.game.s["current"]
+        with self.assertRaises(ValueError):
+            self.game.advance()
         self.game.submit(self.people[0]["token"], c["id"], "apenfeest")
         self.game.submit(self.people[0]["token"], c["id"], "Bro net uit de bios #captain amarica #sival wat")
         other_view = self.game.public_state(self.people[1]["token"])["current"]
@@ -145,6 +169,11 @@ class SeriesTests(unittest.TestCase):
         self.game.submit(self.people[1]["token"], c["id"], "BRO NET UIT DE BIOS #CAPTAIN AMARICA #SIVAL WAT")
         c["ends_at"] = now() - 1
         self.game.tick()
+        self.assertEqual(c["phase"], "reveal_pending")
+        pending = self.game.public_state(self.people[0]["token"])["current"]
+        self.assertNotIn("caption_image", json.dumps(pending))
+        self.assertNotIn("answers", json.dumps(pending))
+        self.game.advance()
         attempts = c["results"]["detail"][self.people[0]["id"]]["attempts"]
         self.assertEqual([a["correct"] for a in attempts], [False, True])
         self.assertEqual([a["value"] for a in attempts], ["apenfeest", "Bro net uit de bios #captain amarica #sival wat"])

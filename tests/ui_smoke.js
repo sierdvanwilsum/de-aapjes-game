@@ -16,6 +16,16 @@ const kinds={auction:'The Auction',perfect20:'Perfect 20',rebus:'Rebus Race',hig
 const ranks={a:{rank:1,points:10},b:{rank:2,points:0}};
 const mkState=c=>({players:[p1,p2],me:'a',room:'ABCDE',kinds,current:c,settings:{sound:false},admin:{catalog:sample.catalog,schedule:sample.schedule,settings:sample.settings,history:[]},host:true,cursor:0,schedule_count:26,join_url:'http://localhost:8765',awards_stage:-1});
 const assert=(condition,message)=>{if(!condition)throw Error(message);};
+let lobbyRenders=0;
+const lobbyApp={set innerHTML(value){lobbyRenders++;},get innerHTML(){return '';}};
+const lobbyDoc={addEventListener(){},querySelector(selector){return selector==='#app'?lobbyApp:null;},querySelectorAll(){return [];}};
+const lobby=new Function('document','location','localStorage','setInterval','URLSearchParams','structuredClone',appSource+seriesSource+';return {receive};')(lobbyDoc,{search:'?screen=tv',origin:'http://localhost'},{getItem(){return '';}},()=>{},class{get(){return 'tv';}},value=>JSON.parse(JSON.stringify(value)));
+const lobbyState={...mkState(null),revision:5,server_now:Date.now()/1000};
+lobby.receive(lobbyState);
+lobby.receive({...lobbyState,server_now:lobbyState.server_now+1});
+assert(lobbyRenders===1,'Ongewijzigde lobby mag niet elke seconde opnieuw navigeren');
+lobby.receive({...lobbyState,room:'FGHIJ',revision:0});
+assert(lobbyRenders===2,'Nieuwe kamer met lagere revisie moet zichtbaar worden');
 let rendered=0;
 for(const screen of ['player','tv']) {
   const app=makeApp(screen);

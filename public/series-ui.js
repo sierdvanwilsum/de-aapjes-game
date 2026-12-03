@@ -1,4 +1,80 @@
 /* Multi-question game presentation layered onto the existing Christmas UI. */
+const localGeoFiles = new Map();
+let localGeoFolder = '';
+let localGeoVersion = 0;
+const geoFileType = name => /\.(mp4|m4v|mov|webm|ogv)$/i.test(name) ? 'video' : /\.(jpe?g|png|webp|gif|heic|avif)$/i.test(name) ? 'image' : '';
+function renderLocalGeoPanel() {
+  const items=state?.admin?.catalog?.geo||[];
+  const files=[...localGeoFiles.keys()];
+  return `<details id="local-geo-panel" class="control-extra" data-catalog-key="${encodeURIComponent(JSON.stringify(items.map(x=>[x.local_file,x.location,x.lat,x.lng]))+files.join('|'))}"><summary>📁 Lokale GeoGuessr-media · ${esc(localGeoFolder||'geen map geselecteerd')}</summary><p class="muted">Kies de map op deze laptop. Alleen bestandsnaam, locatie en pin worden opgeslagen; bestanden blijven lokaal.</p><button class="btn secondary small" data-action="select-local-geo">Selecteer lokale mediamap</button> <button class="btn secondary small" data-action="check-local-geo">Controleer alle bestanden</button> <button class="btn secondary small" data-action="fullscreen-control">Volledig scherm</button><div class="local-geo-items">${items.map((item,i)=>`<div class="local-geo-item"><strong>${i+1}. ${esc(item.title||item.location||'Locatie')}</strong><select data-local-geo-file="${i}"><option value="">${item.local_file?'⚠️ Ontbreekt: '+esc(item.local_file):'Gebruik bestaande online media'}</option>${files.map(file=>`<option value="${esc(file)}" ${item.local_file===file?'selected':''}>${esc(file)}</option>`).join('')}</select><input data-local-geo-location="${i}" aria-label="Locatienaam" placeholder="Locatienaam" value="${esc(item.location||'')}"><div class="local-geo-coords"><input data-local-geo-lat="${i}" type="number" step="any" aria-label="Breedtegraad" placeholder="Breedtegraad" value="${esc(item.lat??'')}"><input data-local-geo-lng="${i}" type="number" step="any" aria-label="Lengtegraad" placeholder="Lengtegraad" value="${esc(item.lng??'')}"></div><button class="btn secondary small" data-action="save-local-geo" data-index="${i}">Bewaar koppeling en pin</button></div>`).join('')}</div></details>`;
+}
+async function selectLocalGeoFolder() {
+  const loaded=[];
+  if(window.showDirectoryPicker) {
+    const handle=await window.showDirectoryPicker({mode:'read'});
+    localGeoFolder=handle.name;
+    async function walk(dir,prefix='') {for await(const [name,entry] of dir.entries()) {if(entry.kind==='directory')await walk(entry,prefix+name+'/');else if(geoFileType(name))loaded.push([prefix+name,await entry.getFile()]);}}
+    await walk(handle);
+  } else {
+    const input=document.createElement('input');input.type='file';input.webkitdirectory=true;input.multiple=true;input.accept='image/*,video/*';
+    const chosen=await new Promise(resolve=>{input.onchange=()=>resolve([...input.files]);input.oncancel=()=>resolve([]);input.click();});
+    if(!chosen.length)return;
+    localGeoFolder=chosen[0].webkitRelativePath.split('/')[0]||'Lokale map';
+    for(const file of chosen) {const path=file.webkitRelativePath.split('/').slice(1).join('/')||file.name;if(geoFileType(path))loaded.push([path,file]);}
+  }
+  for(const entry of localGeoFiles.values())URL.revokeObjectURL(entry.url);
+  localGeoFiles.clear();
+  for(const [name,file] of loaded)localGeoFiles.set(name,{file,url:URL.createObjectURL(file)});
+  localGeoVersion++;
+  notify(`${loaded.length} foto's en video's gevonden in ${localGeoFolder}`);render();
+}
+async function checkLocalGeoFiles(items) {
+  const errors=[];
+  for(const [index,item] of items.entries()) {
+    if(item.enabled===false||!item.local_file)continue;
+    const entry=localGeoFiles.get(item.local_file),type=geoFileType(item.local_file);
+    if(!entry||!type){errors.push(`${index+1}. ${item.local_file}: bestand ontbreekt`);continue;}
+    if(!Number.isFinite(Number(item.lat))||!Number.isFinite(Number(item.lng))||!item.location){errors.push(`${index+1}. ${item.local_file}: locatie of pin ontbreekt`);continue;}
+    const media=document.createElement(type==='video'?'video':'img');
+    const playable=await new Promise(resolve=>{let done=false;const finish=ok=>{if(!done){done=true;resolve(ok);}};media.onloadedmetadata=()=>finish(true);media.onload=()=>finish(true);media.onerror=()=>finish(false);media.src=entry.url;setTimeout(()=>finish(false),5000);});
+    media.removeAttribute('src');
+    if(!playable)errors.push(`${index+1}. ${item.local_file}: kan niet worden afgespeeld`);
+  }
+  return errors;
+}
+async function validateLocalGeoBeforeHost(action,payload) {
+  if(screen!=='control'||!state?.host)return true;
+  const c=state.current,geoStart=(action==='next'&&(!c||c.phase==='results')&&state.admin?.schedule?.[state.cursor]==='geo')||(action==='start'&&payload?.kind==='geo');
+  const geoContinue=c?.kind==='geo'&&((action==='advance'&&['intro','preview','subresults'].includes(c.phase))||(action==='next'&&c.phase==='subresults'));
+  if(!geoStart&&!geoContinue)return true;
+  const catalog=state.admin?.catalog?.geo||[];
+  if(!catalog.some(item=>item.enabled!==false&&item.local_file))return true;
+  const items=catalog.filter(item=>item.enabled!==false&&!item.needs_pin&&!item.needs_match).slice(0,state.admin?.settings?.series_rounds?.geo||8);
+  const errors=await checkLocalGeoFiles(items);
+  if(errors.length){notify('Lokale GeoGuessr-media ontbreekt of werkt niet. Open het mappaneel.');alert(errors.join('\n'));return false;}
+  return true;
+}
+document.addEventListener('click',async event=>{
+  const button=event.target.closest('[data-action="select-local-geo"],[data-action="check-local-geo"],[data-action="save-local-geo"],[data-action="fullscreen-control"]');
+  if(!button)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  try {
+    if(button.dataset.action==='select-local-geo')await selectLocalGeoFolder();
+    else if(button.dataset.action==='check-local-geo'){const errors=await checkLocalGeoFiles(state.admin.catalog.geo);alert(errors.length?errors.join('\n'):'Alle gekoppelde lokale bestanden zijn aanwezig en afspeelbaar.');}
+    else if(button.dataset.action==='fullscreen-control'){if(document.fullscreenElement)await document.exitFullscreen();else await document.querySelector('.control-layout').requestFullscreen();}
+    else {
+      const i=Number(button.dataset.index),item=structuredClone(state.admin.catalog.geo[i]);
+      const file=document.querySelector(`[data-local-geo-file="${i}"]`).value;
+      if(file)item.local_file=file;else delete item.local_file;
+      item.location=document.querySelector(`[data-local-geo-location="${i}"]`).value.trim();
+      const lat=document.querySelector(`[data-local-geo-lat="${i}"]`).value.trim(),lng=document.querySelector(`[data-local-geo-lng="${i}"]`).value.trim();
+      item.lat=Number(lat);item.lng=Number(lng);
+      if(!item.location||!lat||!lng||!Number.isFinite(item.lat)||!Number.isFinite(item.lng)||Math.abs(item.lat)>90||Math.abs(item.lng)>180)throw Error('Vul de locatienaam en geldige coördinaten in.');
+      if(!item.image&&!item.video&&!item.local_file)throw Error('Kies een lokaal bestand of behoud online media.');
+      if(await host('catalog',{kind:'geo',index:i,item})){notify('Bestand en locatie opgeslagen');const panel=document.querySelector('#local-geo-panel');if(panel)panel.open=true;}
+    }
+  }catch(error){if(error.name!=='AbortError')notify(error.message);}
+},true);
 fieldDefs.higherlower = [
   ['username','Instagram-gebruikersnaam'],['name','Weergavenaam (leeg als onbekend)'],
   ['followers','Volgers','number'],['following','Volgend','number'],['posts','Berichten','number'],
@@ -109,6 +185,12 @@ window.renderVersus = function(content, reveal) {
   return `<div class="versus">${accountCard(content.first,true)}<div class="versus-mid">VS</div>${accountCard(content.second,reveal)}</div>`;
 };
 function geoMedia(content, mode='play') {
+  const local=screen==='control' && content.local_file ? localGeoFiles.get(content.local_file) : null;
+  if(screen==='control' && content.local_file) {
+    if(!local) return '<div class="note">Lokaal bestand ontbreekt. Selecteer dezelfde mediamap opnieuw.</div>';
+    if(geoFileType(content.local_file)==='video') return `<video class="game-photo game-video geo-preview-video" data-geo-video data-local-geo="${esc(content.local_file)}" src="${esc(local.url)}" preload="metadata" playsinline controls aria-label="Lokale locatievideo"></video>`;
+    return `<img class="game-photo" data-local-geo="${esc(content.local_file)}" src="${esc(local.url)}" alt="Lokale locatiefoto">`;
+  }
   const videoName=(content.video||'').match(/^\/bronmateriaal\/locaties\/([^/?]+)\.(?:mp4|m4v)(?:\?.*)?$/i);
   const audioUrl=content.audio||(videoName?`/bronmateriaal/locaties/audio/${videoName[1]}.m4a`:null);
   if(content.video) return mode==='preview'
@@ -119,7 +201,8 @@ function geoMedia(content, mode='play') {
 }
 function renderGeoPreview(c, tv) {
   if(!tv) return `${roundHead(c)}<section class="card wine center geo-phone-preview"><div class="game-emoji">📺</div><h2 class="section-title">Kijk naar het tv-scherm</h2><p>Bekijk de locatie eerst samen. De kaart opent pas wanneer de host de gokfase start.</p><p class="muted">De timer loopt nog niet.</p></section>`;
-  return `${roundHead(c)}<section class="card wine center geo-tv-preview"><div class="eyebrow">Eerst samen kijken · locatie ${c.step_index+1} van ${c.series_total}</div><h2 class="section-title">Waar zijn de Aapjes?</h2>${geoMedia(c.content,'preview')}${c.content.video?'<div class="geo-media-controls"><button class="btn geo-sound-button" data-action="play-geo-video">▶ Speel met geluid</button><button class="btn secondary" data-action="pause-geo-video">⏸ Pauze</button><button class="btn secondary" data-action="restart-geo-video">↻ Opnieuw</button><label class="geo-volume">🔊 Volume <input id="geo-volume" type="range" min="0" max="100" value="100" aria-label="Videogeluid"></label><span id="geo-playback-status" role="status">Geluid staat klaar</span></div>':''}<p class="muted">Bekijk samen de video. Daarna start de host de gokfase op de telefoons; de timer loopt nu nog niet.</p></section>`;
+  const localVideo=screen==='control' && geoFileType(c.content.local_file)==='video' && localGeoFiles.has(c.content.local_file);
+  return `${roundHead(c)}<section class="card wine center geo-tv-preview"><div class="eyebrow">Eerst samen kijken · locatie ${c.step_index+1} van ${c.series_total}</div><h2 class="section-title">Waar zijn de Aapjes?</h2>${geoMedia(c.content,'preview')}${c.content.video||localVideo?'<div class="geo-media-controls"><button class="btn geo-sound-button" data-action="play-geo-video">▶ Speel met geluid</button><button class="btn secondary" data-action="pause-geo-video">⏸ Pauze</button><button class="btn secondary" data-action="restart-geo-video">↻ Opnieuw</button><label class="geo-volume">🔊 Volume <input id="geo-volume" type="range" min="0" max="100" value="100" aria-label="Videogeluid"></label><span id="geo-playback-status" role="status">Geluid staat klaar</span></div>':''}<p class="muted">Bekijk samen de video. Daarna start de host de gokfase op de telefoons; de timer loopt nu nog niet.</p></section>`;
 }
 function liveMeta(c, showCount=true) {
   return `<div class="meta-row"><span class="timer" data-timer>${remaining(c)}s</span>${showCount?`<span class="pill">${c.submitted_count}/${c.total_count} klaar</span>`:''}</div>`;
@@ -262,6 +345,7 @@ function renderControl() {
   if(awards) action=`<button class="btn full" data-host="awards" ${state.awards_stage>=state.award_steps.length-1?'disabled':''}>Volgende onthulling →</button>`;
   else if(!c) action=`<button class="btn full" data-host="next">Start eerste spel →</button>${state.mode!=='live'?'<button class="btn full start-christmas" data-action="open-christmas-confirm">START KERSTDINER</button>':''}`;
   else if(c.phase==='results') action=`<button class="btn full" data-host="next">${state.cursor>=state.schedule_count?'Start prijsuitreiking':'Volgende spel'} →</button>`;
+  else if(c.phase==='reveal_pending') action='<button class="btn full" data-host="advance">Onthul rebusantwoord en uitslag →</button>';
   else if(c.phase==='subresults') action=`<button class="btn full" data-host="${c.step_index+1===c.series_total?'advance':'next'}">${c.step_index+1===c.series_total?'Toon eindklassement':c.kind==='closest'?'Volgende vraag':'Volgende ronde'} →</button>`;
   else if(c.phase==='tie_reveal') {action='<button class="btn full" data-host="advance">Toon uitleg beslissingsduel →</button>';guide='Alle biedingen en de spelers met het laagste bod zijn zichtbaar.';}
   else if(c.phase==='tie_prepare') {action=`<button class="btn full" data-host="start_duel" ${Date.now()/1000+serverOffset<c.prepare_until?'disabled':''}>Start beslissingsduel →</button>`;guide='Alle biedingen zijn zichtbaar. Spelers krijgen minimaal acht seconden voorbereiding.';}
@@ -270,10 +354,10 @@ function renderControl() {
   else if(c.phase==='intro') action=`<button class="btn full" data-host="next" ${c.auto_intro?'disabled':''}>${c.auto_intro?'Spel begint vanzelf…':'Start deze ronde →'}</button>`;
   else if(c.phase==='countdown') action='<button class="btn full" disabled>De ronde begint vanzelf…</button>';
   else {action='<button class="btn full" disabled>Wacht op de uitslag…</button>';guide='De ronde sluit vanzelf als iedereen klaar is of de timer afloopt.';}
-  const extra=(awards?'<button class="btn secondary small" data-host="awards_reset">Sluit Award Show</button>':`${c?.phase==='results'?'<button class="btn secondary small" data-host="replay">Speel opnieuw</button>':''}${c&&['active','countdown','tie_duel'].includes(c.phase)?'<button class="btn secondary small" data-host="pause">Pauzeer</button><button class="btn secondary small" data-host="advance">Ronde nu afronden</button>':''}${c&&c.phase!=='results'?'<button class="btn secondary small" data-host="skip">Sla spel over</button>':''}`)+'<button class="btn secondary small" data-action="test-sound">🔊 Test tv-geluid</button>';
+  const extra=(awards?'<button class="btn secondary small" data-host="awards_reset">Sluit Award Show</button>':`${c?.phase==='results'?'<button class="btn secondary small" data-host="replay">Speel opnieuw</button>':''}${c&&['active','countdown','tie_duel'].includes(c.phase)?`<button class="btn secondary small" data-host="pause">Pauzeer</button>${c.kind==='rebus'&&c.phase==='active'?'':'<button class="btn secondary small" data-host="advance">Ronde nu afronden</button>'}`:''}${c&&c.phase!=='results'?'<button class="btn secondary small" data-host="skip">Sla spel over</button>':''}`)+'<button class="btn secondary small" data-action="test-sound">🔊 Test tv-geluid</button>';
   const playerToken=localStorage.getItem('aapjes-player-token');
   const playerPanel=playerToken?`<details id="control-player-panel" class="control-player"><summary>📱 Speel zelf mee op deze laptop</summary><p class="muted">Hier kun je als je aangemelde speler antwoorden. Klap dit dicht wanneer de tv gespiegeld wordt, zodat je keuze geheim blijft.</p><iframe id="control-player-frame" title="Jouw spelerpagina" src="/?screen=player&amp;room=${encodeURIComponent(state.room)}"></iframe></details>`:`<p class="muted">Wil je zelf meespelen? Open de spelerpagina op je telefoon en meld je aan met je eigen naam.</p>`;
-  return `<div class="control-layout" data-room="${esc(state.room)}"><section id="control-stage" class="control-stage" aria-label="Live tv-presentatie">${renderTV()}</section><aside class="control-dock card"><div class="eyebrow">Live regie · kamer ${esc(state.room)}</div><h2 id="control-title" class="section-title">${awards?'De grote finale':c?`Spel ${c.number} · ${esc(state.kinds[c.kind])}`:'De kerstshow'}</h2><p id="control-status" class="muted">${c?.series_total>1?`${c.kind==='geo'?'Locatie':'Vraag'} ${c.step_index+1} van ${c.series_total} · `:''}${awards?'Prijsuitreiking':c?esc(phaseName(c.phase)):'Lobby'} · alle schermen verbonden</p><div id="control-actions" class="control-actions">${action}<p class="muted control-guide">${guide}</p></div><details id="control-extra" class="control-extra"><summary>Extra regie en instellingen</summary><div class="control-extra-buttons">${extra}</div><div class="control-links"><a class="btn secondary small" href="/?screen=host" target="_blank" rel="noopener">Bewerk inhoud en instellingen</a><a class="btn secondary small" href="/?screen=player&amp;room=${encodeURIComponent(state.room)}" target="_blank" rel="noopener">Open spelerpagina</a><a class="btn secondary small" href="/?screen=tv" target="_blank" rel="noopener">Tv zonder knoppen</a></div></details>${playerPanel}</aside></div>`;
+  return `<div class="control-layout" data-room="${esc(state.room)}"><section id="control-stage" data-stage-key="${esc(c?.kind==='geo'&&c.phase==='preview'?c.id+':'+c.step_index+':'+(c.content.local_file||'')+':'+localGeoVersion:'')}" class="control-stage" aria-label="Live tv-presentatie">${renderTV()}</section><aside class="control-dock card"><div class="eyebrow">Live regie · kamer ${esc(state.room)}</div><h2 id="control-title" class="section-title">${awards?'De grote finale':c?`Spel ${c.number} · ${esc(state.kinds[c.kind])}`:'De kerstshow'}</h2><p id="control-status" class="muted">${c?.series_total>1?`${c.kind==='geo'?'Locatie':'Vraag'} ${c.step_index+1} van ${c.series_total} · `:''}${awards?'Prijsuitreiking':c?esc(phaseName(c.phase)):'Lobby'} · alle schermen verbonden</p><div id="control-actions" class="control-actions">${action}<p class="muted control-guide">${guide}</p></div>${renderLocalGeoPanel()}<details id="control-extra" class="control-extra"><summary>Extra regie en instellingen</summary><div class="control-extra-buttons">${extra}</div><div class="control-links"><a class="btn secondary small" href="/?screen=host" target="_blank" rel="noopener">Bewerk inhoud en instellingen</a><a class="btn secondary small" href="/?screen=player&amp;room=${encodeURIComponent(state.room)}" target="_blank" rel="noopener">Open spelerpagina</a><a class="btn secondary small" href="/?screen=tv" target="_blank" rel="noopener">Tv zonder knoppen</a></div></details>${playerPanel}</aside></div>`;
 }
 const previousHost = window.renderHost;
 window.renderHost = function() {
@@ -293,7 +377,7 @@ window.adminOverview = function() {
   return previousOverview();
 };
 const previousPhaseName = window.phaseName;
-window.phaseName = function(phase) { return phase==='preview'?'samen kijken':phase==='subresults'?'tussenstand':previousPhaseName(phase); };
+window.phaseName = function(phase) { return phase==='preview'?'samen kijken':phase==='subresults'?'tussenstand':phase==='reveal_pending'?'klaar voor onthulling':previousPhaseName(phase); };
 const previousSettings = window.adminSettings;
 window.adminSettings = function() {
   let html=previousSettings();

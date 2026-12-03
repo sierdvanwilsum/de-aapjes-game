@@ -158,6 +158,9 @@ class RulesTests(unittest.TestCase):
                     c["started_at"] = now() - 21
                 self.game.submit(self.p1["token"], c["id"], a)
                 self.game.submit(self.p2["token"], c["id"], b)
+                if kind == "rebus":
+                    self.assertEqual(c["phase"], "reveal_pending")
+                    self.game.advance()
                 self.assertEqual(c["phase"], "results")
                 self.assertIsNotNone(c["results"])
         c = self.active("higherlower")
