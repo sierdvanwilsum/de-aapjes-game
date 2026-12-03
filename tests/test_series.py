@@ -78,6 +78,9 @@ class SeriesTests(unittest.TestCase):
         self.assertTrue(all(item.get("personal_id") for item in items))
         self.assertIn("Mallorca", items[-1]["location"])
         self.assertIn("F98CFD67", items[-1]["local_file"])
+        self.assertFalse(items[-1]["needs_pin"])
+        self.assertAlmostEqual(items[-1]["lat"], 39.7164023007644)
+        self.assertAlmostEqual(items[-1]["lng"], 2.77821797556215)
 
     def test_simple_host_next_runs_geo_video_guess_result_then_next_video(self):
         self.game.start_round("geo")

@@ -394,14 +394,14 @@
         "video": "/bronmateriaal/locaties/F98CFD67-8AEF-42DC-8918-CE0378B6F5CD.MP4",
         "local_file": "Videos geoguesser /F98CFD67-8AEF-42DC-8918-CE0378B6F5CD.MP4",
         "location": "Carrer de son Duran, Polígono 1, Parcela 39, 07340 Alaró, Mallorca, Spanje",
-        "lat": 0,
-        "lng": 0,
-        "needs_pin": true,
+        "lat": 39.7164023007644,
+        "lng": 2.77821797556215,
+        "needs_pin": false,
         "needs_match": false,
         "edit_center_lat": 39.70667,
         "edit_center_lng": 2.79083,
         "personal_id": "F98CFD67-8AEF-42DC-8918-CE0378B6F5CD",
-        "coordinate_source": ""
+        "coordinate_source": "Spaanse kadasterdienst, perceel 07001A00100039 (Alaró, polígono 1, parcela 39), centroid EPSG:4326"
       }
     ]
   },
@@ -456,7 +456,7 @@
     },
     "series_rounds": {
       "minority": 6,
-      "geo": 6
+      "geo": 7
     },
     "sound": true
   }

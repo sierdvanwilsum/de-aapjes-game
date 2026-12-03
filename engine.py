@@ -59,7 +59,7 @@ def default_state():
             "players": [], "host_token": secrets.token_urlsafe(32), "catalog": copy.deepcopy(CATALOG),
             "schedule": schedule(), "cursor": 0, "counts": {k: 0 for k in KINDS}, "current": None,
             "history": [], "settings": {"budget": 65, "points": [10, 7, 5, 3, 1, 0],
-                                      "timers": DEFAULT_TIMERS.copy(), "series_rounds": {"geo": 6, "minority": 6},
+                                      "timers": DEFAULT_TIMERS.copy(), "series_rounds": {"geo": 7, "minority": 6},
                                       "sound": True},
             "awards_stage": -1, "revision": 0, "schema_version": 3,
             "session_id": secrets.token_urlsafe(16), "mode": "test"}

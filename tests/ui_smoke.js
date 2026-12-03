@@ -134,6 +134,6 @@ for(const screen of ['player','tv']) {
   assert(app.renderField('video','Locatievideo','video').includes('Kies uit bronmateriaal/locaties'),'Videokiezer ontbreekt');
   assert(app.locationSourceTile({name:'proef.m4v',url:'/bronmateriaal/locaties/proef.m4v',type:'video/mp4'}).includes('<video'),'Videovoorvertoning ontbreekt');
   app.setState(mkState(null));app.setContentAt('geo',sample.catalog.geo.length-1);
-  assert(app.adminContent().includes('Deze persoonlijke locatie staat klaar als concept'),'Mallorca-pin mist conceptmelding');
+  assert(app.adminContent().includes('Carrer de son Duran'),'Mallorca-locatie ontbreekt in beheer');
 }
 `UI smoke: ${rendered} schermen gerenderd`;
