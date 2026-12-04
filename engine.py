@@ -1339,8 +1339,10 @@ class Game:
                 self.s["catalog"], self.s["settings"], self.s["schedule"] = old_catalog, old_settings, schedule()
                 self.s["host_token"] = old_token
             elif action == "start_christmas":
-                old_catalog, old_settings, old_token = self.s["catalog"], self.s["settings"], self.s["host_token"]
+                old_catalog, old_settings, old_token, old_room = self.s["catalog"], self.s["settings"], self.s["host_token"], self.s["room"]
                 self.s = default_state()
+                while self.s["room"] == old_room:
+                    self.s = default_state()
                 self.s["catalog"], self.s["settings"], self.s["schedule"] = old_catalog, old_settings, schedule()
                 self.s["settings"]["budget"] = 20
                 self.s["host_token"] = old_token

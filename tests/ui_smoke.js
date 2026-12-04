@@ -6,7 +6,7 @@ const seriesSource = read('web/series-ui.js').replace(/window\.(roundHead|render
 const documentStub = {addEventListener() {}, querySelector() {return null;}};
 function makeApp(screen) {
   return new Function('document','location','localStorage','setInterval','URLSearchParams','structuredClone', appSource+seriesSource+
-    '; return {setState: s => state=s, setContent: (kind,item) => {selectedKind=kind; draft=item;}, setContentAt: (kind,index) => {selectedKind=kind; selectedIndex=index; draft=null;}, setLocalFiles: entries => {localGeoFiles.clear();localGeoFolder="Testmap";entries.forEach(([key,url])=>localGeoFiles.set(key,{url,file:{type:"video/mp4"}}));}, findLocalGeo, renderField, renderActive, renderTVActive, renderIntro, renderCountdown, renderResults, renderPlayer, renderHost, renderControl, personalOutcome, adminContent, adminSettings, renderAwards, renderGeoPreview, locationSourceTile, memoryTiming};')(
+    '; return {setState: s => state=s, setContent: (kind,item) => {selectedKind=kind; draft=item;}, setContentAt: (kind,index) => {selectedKind=kind; selectedIndex=index; draft=null;}, setLocalFiles: entries => {localGeoFiles.clear();localGeoFolder="Testmap";entries.forEach(([key,url])=>localGeoFiles.set(key,{url,file:{type:"video/mp4"}}));}, findLocalGeo, renderField, renderActive, renderTVActive, renderIntro, renderCountdown, renderResults, renderPlayer, renderHost, renderControl, renderChristmasConfirmation, personalOutcome, adminContent, adminSettings, renderAwards, renderGeoPreview, locationSourceTile, memoryTiming};')(
       documentStub,{search:'?screen='+screen},{getItem(){return '';}},()=>{},class {get(){return screen;}},value=>JSON.parse(JSON.stringify(value)));
 }
 const sample=JSON.parse(read('examples/import-template.json'));
@@ -28,7 +28,10 @@ lobby.receive({...lobbyState,room:'FGHIJ',revision:0});
 assert(lobbyRenders===2,'Nieuwe kamer met lagere revisie moet zichtbaar worden');
 const controlGeo=makeApp('control');
 controlGeo.setState({...mkState(null),mode:'live'});
-assert(controlGeo.renderControl().includes('Nieuwe kerstdinersessie · 20 slokken'),'Host mist nieuwe definitieve sessie vanuit live modus');
+assert(controlGeo.renderControl().includes('data-action="open-christmas-confirm">↺ RESET HELE SPEL'),'Host mist zichtbare resetknop in de regie');
+assert(controlGeo.renderHost().includes('RESET HELE SPEL'),'Host mist resetknop in de beheeromgeving');
+const resetConfirm=controlGeo.renderChristmasConfirmation();
+assert(resetConfirm.includes('nieuwe roomcode')&&resetConfirm.includes('20 slokken')&&resetConfirm.includes('ronde 1')&&resetConfirm.includes('data-action="start-christmas"'),'Resetbevestiging legt nieuwe kamer en speelstart niet uit');
 const auctionTie={id:'auction-tie',kind:'auction',number:1,content:{text:'Testopdracht',decider_rule:'Kies samen de opdracht.'},phase:'tie_reveal',submissions:{a:0,b:0},tie_ids:['a','b'],duel:{},results:null};
 controlGeo.setState(mkState(auctionTie));
 assert(controlGeo.renderControl().includes('beslissingsduel'),'Host mist het reactieduel na een gelijk laagste bod');

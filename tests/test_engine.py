@@ -91,6 +91,9 @@ class RulesTests(unittest.TestCase):
     def test_christmas_session_keeps_content_and_removes_test_results(self):
         catalog = self.game.s["catalog"]
         settings = self.game.s["settings"]
+        old_room = self.game.s["room"]
+        old_token = self.p1["token"]
+        old_session = self.game.s["session_id"]
         settings["budget"] = 65  # an old live session must still restart at the new 20-sip rule
         self.active("auction")
         self.game.host_action("start_christmas", {})
@@ -102,8 +105,21 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(self.game.s["settings"], settings)
         self.assertEqual(len(self.game.s["schedule"]), 17)
         self.assertEqual(self.game.s["settings"]["budget"], 20)
+        self.assertEqual(self.game.s["cursor"], 0)
+        self.assertTrue(all(count == 0 for count in self.game.s["counts"].values()))
+        self.assertNotEqual(self.game.s["room"], old_room)
+        self.assertNotEqual(self.game.s["session_id"], old_session)
+        self.assertIsNone(self.game.player(old_token))
+        with self.assertRaises(ValueError):
+            self.game.join(old_room, "Aap Een", token=old_token)
         with self.assertRaises(ValueError):
             self.game.host_action("seed_bots", {})
+        first = self.game.join(self.game.s["room"], "Aap Een", token=old_token)
+        second = self.game.join(self.game.s["room"], "Aap Twee")
+        self.assertNotEqual(first["token"], old_token)
+        self.assertEqual([first["budget"], second["budget"]], [20, 20])
+        self.game.start_round()
+        self.assertEqual((self.game.s["current"]["kind"], self.game.s["current"]["number"], self.game.s["current"]["auction_number"]), ("auction", 1, 1))
 
     def test_old_bonus_points_do_not_add_a_second_currency(self):
         self.game.s["catalog"]["perfect20"][0]["bonus_points_first"] = 5
