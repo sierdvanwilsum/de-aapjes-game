@@ -27,6 +27,8 @@ assert(lobbyRenders===1,'Ongewijzigde lobby mag niet elke seconde opnieuw navige
 lobby.receive({...lobbyState,room:'FGHIJ',revision:0});
 assert(lobbyRenders===2,'Nieuwe kamer met lagere revisie moet zichtbaar worden');
 const controlGeo=makeApp('control');
+controlGeo.setState({...mkState(null),mode:'live'});
+assert(controlGeo.renderControl().includes('Nieuwe kerstdinersessie · 20 slokken'),'Host mist nieuwe definitieve sessie vanuit live modus');
 const localRound={id:'local-geo',kind:'geo',number:1,content:{...sample.catalog.geo[0],local_file:'Videos geoguesser /locatie.mp4'},phase:'preview',step_index:0,series_total:7};
 controlGeo.setState(mkState(localRound));
 assert(controlGeo.renderControl().includes('Selecteer lokale mediamap'),'Host mist lokale mapselectie');
@@ -120,9 +122,9 @@ for(const screen of ['player','tv']) {
     else c.results={detail,ranks};
     if(kind!=='auction')c.results.sips={a:7,b:6};
     const html=app.renderResults(c,true);assert(html&&html.length>50,'Geen uitslag voor '+kind);rendered++;
-    if(kind!=='auction')assert(html.includes('+7 🍺')&&html.includes('🍺 27'),'TV mist verdiende slokken en nieuw budget');
-    if(kind!=='auction')assert(app.personalOutcome(c,p1).includes('+7 slokken verdiend'),'Telefoon mist persoonlijke slokkenmelding');
-    if(kind==='auction')assert(html.includes('DE LUL')&&html.includes('HOOGSTE BOD')&&html.includes('over'),'Auction toont laagste, hoogste of budget niet');
+    if(kind!=='auction')assert(html.includes('+7 slokken')&&html.includes('20 →')&&html.includes('competitie'),'TV mist verdiende slokken, competitiepunten of nieuw budget');
+    if(kind!=='auction')assert(app.personalOutcome(c,p1).includes('+7 slokken')&&app.personalOutcome(c,p1).includes('competitiepunten'),'Telefoon mist persoonlijke beloning');
+    if(kind==='auction')assert(html.includes('DE LUL')&&html.includes('HOOGSTE BOD')&&html.includes('betaald')&&html.includes('→'),'Auction toont laagste, hoogste of budgetverandering niet');
     if(kind==='auction'&&screen==='player'){
       app.setState({...mkState(c),me:'b'});
       assert(app.renderResults(c,false).includes('data-action="auction-choice-player"'),'Speler met de opdracht kan niet vrijwillig kiezen');

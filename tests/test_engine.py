@@ -62,6 +62,7 @@ class RulesTests(unittest.TestCase):
     def test_christmas_session_keeps_content_and_removes_test_results(self):
         catalog = self.game.s["catalog"]
         settings = self.game.s["settings"]
+        settings["budget"] = 65  # an old live session must still restart at the new 20-sip rule
         self.active("auction")
         self.game.host_action("start_christmas", {})
         self.assertEqual(self.game.s["mode"], "live")

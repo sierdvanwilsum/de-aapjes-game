@@ -1307,6 +1307,7 @@ class Game:
                 old_catalog, old_settings, old_token = self.s["catalog"], self.s["settings"], self.s["host_token"]
                 self.s = default_state()
                 self.s["catalog"], self.s["settings"], self.s["schedule"] = old_catalog, old_settings, schedule()
+                self.s["settings"]["budget"] = 20
                 self.s["host_token"] = old_token
                 self.s["mode"] = "live"
             elif action == "import":
