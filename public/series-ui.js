@@ -104,7 +104,7 @@ for(const kind of Object.keys(fieldDefs)) fieldDefs[kind].push(
 );
 rules.perfect20 = 'Stop de verborgen klok zo dicht mogelijk bij 20 seconden. Er verschijnt geen lopende tijd. Na 35 seconden volgt een time-out.';
 rules.rebus = 'Je hebt maximaal vijf minuten. Probeer zo vaak je wilt; de eerste juiste oplossing wint. Hoofdletters, spaties en # tellen niet mee. De spelling van alle woorden moet kloppen.';
-rules.higherlower = 'Vergelijk het nieuwe account met het bekende account. Een goed antwoord telt mee voor je totaalscore. Een fout antwoord verbreekt je streak, maar je gaat door naar de volgende vraag. De meeste goede antwoorden winnen; bij een gelijk aantal beslist de hoogste streak.';
+rules.higherlower = 'Vergelijk het nieuwe account met het bekende account. Een goed antwoord telt mee voor de eindpositie. Een fout antwoord verbreekt je streak, maar je gaat door naar de volgende vraag. De meeste goede antwoorden winnen; bij een gelijk aantal beslist de hoogste streak.';
 rules.minority = 'Zes keuzes vormen samen één spel. Per vraag krijgt alleen de minderheid één punt. Na iedere vraag zie je de groepen; na zes vragen volgt één eindklassement.';
 function minorityPair(content,interactive=false) {
   const cards=[0,1].map(index=>{const label=esc(content.options[index]),picture=content.images?.[index];const inner=`${picture?`<img src="${esc(picture)}" alt="${label}">`:'<div class="minority-image-fallback">🎭</div>'}<strong>${label}</strong>`;return interactive?`<button class="minority-option" data-choice="${index}" aria-label="Kies ${label}">${inner}</button>`:`<div class="minority-option">${inner}</div>`;});
@@ -124,9 +124,9 @@ function sipRewardGuide() {
 rules.higherlower='Je krijgt twee accounts te zien. Van het eerste weet je het aantal volgers. Kies of het volgende account meer of minder volgers heeft. Een fout antwoord zet je huidige streak op nul; je hoogste streak blijft staan. Je hebt tien seconden per vraag.';
 rules.closest='Vier schatvragen vormen samen één spel. Per vraag zie je de afwijking en krijg je vraagpunten voor je positie. De host start de volgende vraag. Pas het gezamenlijke eindklassement levert slokken op.';
 window.renderIntro = function(c) {
-  const short={perfect20:'Stop de verborgen timer zo dicht mogelijk bij 20 seconden.',rebus:'Los binnen vijf minuten de rebus op. De snelste juiste oplossing wint.',higherlower:'Raad meer of minder volgers. De meeste goede antwoorden winnen; bij gelijk beslist de streak en daarna de tijd.',geo:'Bekijk het beeld op tv en plaats je pin zo dicht mogelijk bij de juiste locatie.',memory:'Onthoud de woorden en vul er zoveel mogelijk in.',closest:'Schat elk antwoord. De meeste spelpunten over alle vragen winnen.',minority:'Kies de optie die volgens jou de kleinste groep kiest.',reaction:'Reageer zo snel mogelijk zodra het scherm groen wordt.'};
-  if(c.kind==='auction')return `${roundHead(c)}<section class="card wine game-guide compact-guide"><div class="eyebrow">${esc(c.content.title||'De opdracht')}</div><p class="prompt small-prompt">${esc(c.content.text)}</p><p>Laagste bod krijgt de opdracht aangeboden; bij gelijke biedingen beslist loting.</p><details><summary>Vrijwillig alternatief</summary><p>${esc(c.content.alternative||'Kies een alcoholvrije of andere uitvoering.')} Overslaan kan zonder extra straf.</p></details></section>`;
-  return `${roundHead(c)}<section class="card wine game-guide compact-guide"><p class="prompt small-prompt">${esc(short[c.kind]||gameGoals[c.kind])}</p><div class="eyebrow center">Verdien slokken voor de volgende Auction</div>${sipRewardGuide()}<details><summary>Meer spelregels</summary><p>${esc(rules[c.kind])}</p></details></section>`;
+  const short={perfect20:'Stop de timer zo dicht mogelijk bij 20 seconden, zonder de timer te zien.',rebus:'Los binnen vijf minuten de rebus op. De snelste met het juiste antwoord wint.',higherlower:'Raad wie meer Instagram-volgers heeft en behaal de langste streak.',geo:'Bekijk het beeldmateriaal op de tv en raad waar het is opgenomen.',memory:'Onthoud zoveel mogelijk en beantwoord de vragen.',closest:'Schat het juiste antwoord. Degene die over alle vragen het beste presteert, wint.',minority:'Kies het antwoord waarvan jij denkt dat de minste Aapjes het kiezen.',reaction:'Druk zo snel mogelijk wanneer het scherm groen wordt.'};
+  if(c.kind==='auction')return `${roundHead(c)}<section class="intro-simple auction-intro"><div class="eyebrow">${esc(c.content.title||'De opdracht')}</div><p>${esc(c.content.text)}</p><small>Laagste bod krijgt de opdracht aangeboden. Deelname blijft vrijwillig.</small></section>`;
+  return `${roundHead(c)}<section class="intro-simple"><p>${esc(short[c.kind])}</p></section>`;
 };
 
 rules.geo = 'Bekijk eerst samen het beeld op de tv. Pas als de host de gokfase start, verschijnt de kaart op je telefoon en begint de timer. Alle geselecteerde locaties vormen samen één spel; de totale afstand telt.';
@@ -174,9 +174,9 @@ function personalOutcome(c,me) {
   if(!d) return '';
   if(c.phase==='subresults') {
     if(c.kind==='higherlower') return d.guess==null?feedbackBanner(null,'Geen antwoord gegeven','Je doet mee aan de volgende vraag.'):feedbackBanner(d.correct,d.correct?'Goed geraden!':'Fout geraden',d.correct?'Je antwoord telt mee.':'Je doet mee aan de volgende vraag.');
-    if(c.kind==='minority') return r.minority==null?feedbackBanner(null,'Geen minderheid','Deze vraag krijgt niemand een punt.'):feedbackBanner(Boolean(d.earned),d.earned?'Goed voorspeld!':'Fout voorspeld',d.earned?'Je verdient één punt.':'Je zat bij de meerderheid.');
+    if(c.kind==='minority') return r.minority==null?feedbackBanner(null,'Geen minderheid','Deze vraag heeft geen winnaar.'):feedbackBanner(Boolean(d.earned),d.earned?'Goed voorspeld!':'Fout voorspeld',d.earned?'Je zat bij de minderheid.':'Je zat bij de meerderheid.');
     if(c.kind==='geo') return feedbackBanner(null,'Jouw afstand: '+distance(d.km),d.timeout?'Geen pin geplaatst binnen de tijd.':'Bekijk je pin en alle afstanden op de kaart.');
-    if(c.kind==='closest') return feedbackBanner(null,`Afwijking: ${d.deviation==null?'geen antwoord':Number(d.deviation).toLocaleString('nl-NL')+' '+c.content.unit}`,`+${d.earned} spelpunten voor deze vraag.`);
+    if(c.kind==='closest') return feedbackBanner(null,`Afwijking: ${d.deviation==null?'geen antwoord':Number(d.deviation).toLocaleString('nl-NL')+' '+c.content.unit}`,'Je antwoord telt mee voor de einduitslag.');
   }
   if(c.kind==='rebus') return feedbackBanner(Boolean(d.answer),d.answer?'Goed opgelost!':'Niet opgelost',d.answer?`${d.attempts.length} poging${d.attempts.length===1?'':'en'}.`:'Bekijk je pogingen hieronder.');
   if(c.kind==='memory') return feedbackBanner(null,`${d.count} van ${d.total||19} woorden goed`,'Hieronder zie je per antwoord wat goed en fout was.');
@@ -275,10 +275,10 @@ function renderSeriesSubresults(c) {
     const verdict=`<div class="hl-verdict-grid">${groups.map(([label,people,cls])=>`<div class="card ${cls}"><h2>${label}</h2><div class="hl-verdict-people">${people.map(p=>`<span>${avatar(p,'small')}<b>${esc(p.name)}</b></span>`).join('')}</div></div>`).join('')}</div>`;
     body=`${verdict}<div class="card wine center"><div class="eyebrow">Het antwoord</div>${renderVersus(c.content,true)}<p class="gold">Verschil: ${Number(c.content.difficulty_gap).toLocaleString('nl-NL')} volgers</p>${c.content.second.source_image?`<details class="source-detail"><summary>Bekijk het originele screenshot na de onthulling</summary><img src="${esc(c.content.second.source_image)}" alt="Instagram-screenshot van ${esc(accountName(c.content.second))}"></details>`:''}</div><h2 class="section-title center">Tussenstand na vraag ${step}</h2><div class="result-list">${standings.map(([id,t],i)=>playerLine(playerOf(id),`✅ ${t.correct} goed`,`❌ ${t.wrong} fout · 🔥 ${t.best_streak} hoogste streak · deze vraag: ${r.detail[id].guess?esc(r.detail[id].guess):'geen antwoord'} · ${r.detail[id].guess==null?'GEEN ANTWOORD':r.detail[id].correct?'GOED ✓':'FOUT ✗'}`,`#${i+1}`)).join('')}</div>`;
   } else if(c.kind==='minority') {
-    body=`<p class="prompt small-prompt">${esc(c.content.question)}</p>${minorityPair(c.content)}<div class="grid">${[0,1].map(index=>`<div class="card span-6 center ${r.minority===index?'minority-winner':''}"><div class="big-number">${r.counts[index]}</div><h3>${esc(c.content.options[index])}</h3><div class="lobby-people">${r.groups[index].map(id=>`<div class="player-bubble">${avatar(playerOf(id),'small')}<b>${esc(nameOf(id))}</b></div>`).join('')}</div></div>`).join('')}</div><p class="center gold">${r.minority==null?'Geen minderheid: niemand krijgt een punt.':'De minderheid krijgt één punt.'}</p><div class="result-list">${Object.entries(r.standings).sort((a,b)=>b[1]-a[1]).map(([id,total],i)=>playerLine(playerOf(id),`${total} punt${total===1?'':'en'}`,`Deze vraag: +${r.detail[id].earned} · ${r.minority==null?'geen winnaar':r.detail[id].earned?'GOED ✓':'FOUT ✗'}`,`#${i+1}`)).join('')}</div>`;
+    body=`<p class="prompt small-prompt">${esc(c.content.question)}</p>${minorityPair(c.content)}<div class="grid">${[0,1].map(index=>`<div class="card span-6 center ${r.minority===index?'minority-winner':''}"><div class="big-number">${r.counts[index]}</div><h3>${esc(c.content.options[index])}</h3><div class="lobby-people">${r.groups[index].map(id=>`<div class="player-bubble">${avatar(playerOf(id),'small')}<b>${esc(nameOf(id))}</b></div>`).join('')}</div></div>`).join('')}</div><p class="center gold">${r.minority==null?'Geen minderheid: deze vraag heeft geen winnaar.':'De minderheid wint deze vraag.'}</p><div class="result-list">${Object.entries(r.standings).sort((a,b)=>b[1]-a[1]).map(([id,total],i)=>playerLine(playerOf(id),`${total} keer minderheid`,`${r.minority==null?'Geen winnaar':r.detail[id].earned?'GOED ✓':'FOUT ✗'}`,`#${i+1}`)).join('')}</div>`;
   } else if(c.kind==='closest') {
     const ordered=[...state.players].sort((a,b)=>(r.detail[a.id].deviation??Infinity)-(r.detail[b.id].deviation??Infinity));
-    body=`<section class="card wine center"><div class="eyebrow">Het juiste antwoord</div><h2 class="section-title">${esc(c.content.question)}</h2><div class="big-number">${Number(c.content.answer).toLocaleString('nl-NL')} ${esc(c.content.unit)}</div></section><div class="result-list">${ordered.map(p=>{const d=r.detail[p.id];return playerLine(p,d.answer==null?'Geen antwoord':`${Number(d.answer).toLocaleString('nl-NL')} ${esc(c.content.unit)}`,`Afwijking: ${d.deviation==null?'—':Number(d.deviation).toLocaleString('nl-NL')+' '+esc(c.content.unit)} · +${d.earned} spelpunten`,`#${d.rank}`);}).join('')}</div><section class="card"><h2 class="section-title">Tussenstand na vraag ${step}</h2><div class="result-list">${Object.entries(r.standings).sort((a,b)=>b[1]-a[1]).map(([id,points],i)=>playerLine(playerOf(id),`${points} spelpunten`,'cumulatief',`#${i+1}`)).join('')}</div></section>`;
+    body=`<section class="card wine center"><div class="eyebrow">Het juiste antwoord</div><h2 class="section-title">${esc(c.content.question)}</h2><div class="big-number">${Number(c.content.answer).toLocaleString('nl-NL')} ${esc(c.content.unit)}</div></section><div class="result-list">${ordered.map(p=>{const d=r.detail[p.id];return playerLine(p,d.answer==null?'Geen antwoord':`${Number(d.answer).toLocaleString('nl-NL')} ${esc(c.content.unit)}`,`Afwijking: ${d.deviation==null?'—':Number(d.deviation).toLocaleString('nl-NL')+' '+esc(c.content.unit)}`,`#${d.rank}`);}).join('')}</div><section class="card"><h2 class="section-title">Tussenstand na vraag ${step}</h2><div class="result-list">${Object.entries(r.standings).sort((a,b)=>b[1]-a[1]).map(([id],i)=>playerLine(playerOf(id),'','',`#${i+1}`)).join('')}</div></section>`;
   } else {
     const ordered=[...state.players].sort((a,b)=>r.detail[a.id].km-r.detail[b.id].km);
     body=`<div class="card wine center"><div class="eyebrow">De werkelijke locatie</div><h2 class="section-title">${esc(c.content.location)}</h2><div id="geo-map" class="geo-map" data-map="results"></div><p class="muted">Geen pin binnen de tijd = ${distance(20040)} strafafstand.</p></div><div class="geo-round-highlights"><div class="card geo-round-best"><div class="eyebrow">🏆 Dichtstbij deze locatie</div>${avatar(ordered[0],'small')}<h3>${esc(ordered[0].name)}</h3><b>${distance(r.detail[ordered[0].id].km)}</b></div><div class="card geo-round-worst"><div class="eyebrow">🍌 Verst weg deze locatie</div>${avatar(ordered[ordered.length-1],'small')}<h3>${esc(ordered[ordered.length-1].name)}</h3><b>${distance(r.detail[ordered[ordered.length-1].id].km)}</b></div></div><h2 class="section-title center">Alle afstanden · locatie ${step}</h2><div class="result-list">${ordered.map((p,i)=>playerLine(p,`📍 ${distance(r.detail[p.id].km)}`,r.detail[p.id].timeout?'Geen pin geplaatst':'Pin zichtbaar op de kaart',`#${i+1}`)).join('')}</div>${r.standings?`<div class="card center"><h2 class="section-title">Tussenstand totale afstand</h2><div class="result-list">${Object.entries(r.standings).sort((a,b)=>a[1]-b[1]).map(([id,total],i)=>playerLine(playerOf(id),distance(total),'cumulatief',`#${i+1}`)).join('')}</div></div>`:`<div class="card wine center"><h2 class="section-title">De finale nadert</h2><p>Alle pins en afstanden zijn onthuld. De host onthult nu pas het eindklassement.</p></div>`}`;
@@ -458,6 +458,38 @@ function animateSipRewards() {
     requestAnimationFrame(frame);
   });
 }
+function renderFinalSipResults(c) {
+  const ranked=[...state.players].sort((a,b)=>(c.results.ranks?.[a.id]?.rank??999)-(c.results.ranks?.[b.id]?.rank??999));
+  const rows=ranked.map(p=>{
+    const rank=c.results.ranks?.[p.id]?.rank, earned=c.results.sips?.[p.id];
+    const before=earned==null?p.budget:p.budget-earned;
+    const budget=earned==null?`${p.budget}`:`<b data-budget-from="${before}" data-budget-to="${p.budget}">${p.budget}</b>`;
+    return `<div class="final-sips-row ${rank===1?'is-winner':''}" role="row"><span class="final-rank" role="cell">${rank===1?'🥇':rank===2?'🥈':rank===3?'🥉':`${rank??'—'}.`}</span><span class="final-player" role="cell">${avatar(p,'small')}<b>${esc(p.name)}</b></span><strong class="final-earned" role="cell">${earned==null?'—':earned?`+${earned}`:'0'} <span aria-label="slokken">🍺</span></strong><strong class="final-budget" role="cell">${budget} <span aria-label="slokken">🍺</span></strong></div>`;
+  }).join('');
+  return `<section class="final-sips" aria-label="Einduitslag ${esc(state.kinds[c.kind])}"><header class="final-sips-title"><span class="eyebrow">EINDUITSLAG</span><h2>🏆 ${esc(state.kinds[c.kind])}</h2></header><div class="final-sips-table" role="table"><div class="final-sips-columns" role="row"><span role="columnheader">Positie</span><span role="columnheader">Aapje</span><span role="columnheader">Verdiend</span><span role="columnheader">Budget</span></div>${rows}</div></section>`;
+}
+function renderTVSubresults(c) {
+  const r=c.results, step=c.step_index+1;
+  const head=`<header class="subshow-head"><span class="eyebrow">${c.kind==='geo'?'LOCATIE':'VRAAG'} ${step} VAN ${c.series_total}</span><h2>${esc(state.kinds[c.kind])}</h2></header>`;
+  const players=[...state.players];
+  if(c.kind==='geo') {
+    players.sort((a,b)=>(r.detail?.[a.id]?.km??Infinity)-(r.detail?.[b.id]?.km??Infinity));
+    const rows=players.map((p,i)=>`<div class="subshow-row"><b class="subshow-rank">${i+1}.</b>${avatar(p,'small')}<b>${esc(p.name)}</b><strong>${distance(r.detail?.[p.id]?.km)}</strong>${r.standings?`<span>Totaal ${distance(r.standings[p.id])}</span>`:''}</div>`).join('');
+    return `${head}<div class="subshow-geo"><section class="subshow-map"><h3>📍 ${esc(c.content.location)}</h3><div id="geo-map" class="geo-map" data-map="results"></div></section><section class="subshow-list"><div class="eyebrow">Alle afstanden</div>${rows}</section></div>`;
+  }
+  if(c.kind==='closest') {
+    players.sort((a,b)=>(r.detail?.[a.id]?.deviation??Infinity)-(r.detail?.[b.id]?.deviation??Infinity));
+    const rows=players.map((p,i)=>{const d=r.detail?.[p.id]||{};return `<div class="subshow-row"><b class="subshow-rank">${i+1}.</b>${avatar(p,'small')}<b>${esc(p.name)}</b><strong>${d.answer==null?'Geen antwoord':Number(d.answer).toLocaleString('nl-NL')}</strong><span>± ${d.deviation==null?'—':Number(d.deviation).toLocaleString('nl-NL')}</span></div>`;}).join('');
+    return `${head}<div class="subshow-answer"><span>${esc(c.content.question)}</span><strong>${Number(c.content.answer).toLocaleString('nl-NL')} ${esc(c.content.unit)}</strong></div><section class="subshow-list">${rows}</section>`;
+  }
+  if(c.kind==='minority') {
+    const groups=[0,1].map(index=>`<div class="subshow-choice ${r.minority===index?'minority-winner':''}">${c.content.images?.[index]?`<img src="${esc(c.content.images[index])}" alt="${esc(c.content.options[index])}">`:''}<h3>${esc(c.content.options[index])} · ${r.counts[index]}</h3><div>${r.groups[index].map(id=>`<span>${avatar(playerOf(id),'small')} ${esc(nameOf(id))}</span>`).join('')}</div></div>`).join('<strong class="subshow-vs">VS</strong>');
+    return `${head}<p class="subshow-question">${esc(c.content.question)}</p><div class="subshow-choices">${groups}</div><p class="subshow-verdict">${r.minority==null?'Geen minderheid':'De minderheid wint deze vraag'}</p>`;
+  }
+  const verdict=`${esc(accountName(c.content.second))}: ${Number(c.content.second.followers).toLocaleString('nl-NL')} volgers`;
+  const rows=players.map(p=>{const d=r.detail?.[p.id]||{};return `<div class="subshow-row">${avatar(p,'small')}<b>${esc(p.name)}</b><strong>${d.guess==null?'Geen antwoord':d.correct?'✅ Goed':'❌ Fout'}</strong></div>`;}).join('');
+  return `${head}<div class="subshow-answer"><span>${esc(accountName(c.content.first))}: ${Number(c.content.first.followers).toLocaleString('nl-NL')} volgers</span><strong>${verdict}</strong></div><section class="subshow-list">${rows}</section>`;
+}
 function compactTVResults(c) {
   const r=c.results, players=[...state.players], auction=c.kind==='auction';
   const title=auction?`Auction ${c.auction_number||c.number} · ${c.content.title}`:state.kinds[c.kind];
@@ -468,15 +500,12 @@ function compactTVResults(c) {
     const rows=players.sort((a,b)=>r.bids[a.id]-r.bids[b.id]||a.name.localeCompare(b.name)).map(p=>{const paid=p.id===r.loser?0:r.bids[p.id];return `<div class="tv-compact-row ${p.id===r.loser?'lowest':''} ${p.id===r.decider?'highest':''}">${avatar(p,'small')}<b>${esc(p.name)}</b><span>${r.bids[p.id]} geboden · −${paid} betaald</span><strong>🍺 ${p.budget+paid} → <b data-budget-from="${p.budget+paid}" data-budget-to="${p.budget}">${p.budget}</b></strong></div>`;}).join('');
     return `${head}<div class="tv-result-heroes"><div class="tv-result-hero lowest"><strong>🙈 DE LUL · LAAGSTE BOD</strong>${avatar(loser,'large')}<b>${esc(loser.name)}</b><span>${r.bids[loser.id]} slokken · opdracht aangeboden</span></div>${role}</div><div class="tv-compact-task">${esc(c.content.text)}</div><div class="tv-compact-grid tv-auction-grid">${rows}</div><div class="tv-result-note">${r.lottery_ids?.length?`🎲 Loting tussen ${r.lottery_ids.map(nameOf).map(esc).join(' en ')} · `:''}${r.highest_ids?.length>1&&decider?'🎲 Hoogste bod geloot · ':''}🍺 Virtuele slokken · opdrachten blijven vrijwillig.</div>`;
   }
-  const values=r.values||{}, times=r.tie_times_ms||{};
-  const score=p=>{const d=r.detail?.[p.id]||{};switch(c.kind){case 'perfect20':return d.answer==null?'Time-out':`${seconds(d.answer)} · Δ ${seconds(d.deviation)}`;case 'rebus':return d.seconds==null?'Niet opgelost':seconds(d.seconds);case 'higherlower':return `${d.correct||0} goed · 🔥 ${d.best_streak||0}`;case 'reaction':return d.false?'Valse start':d.ms==null?'Geen reactie':`${d.ms} ms`;case 'memory':return `${d.count||0} / ${d.total||19}`;case 'closest':return `${c.series_total} schatvragen afgerond`;case 'minority':return `${c.series_total} keuzes afgerond`;case 'geo':return distance(d.total_km);default:return metric(c,p.id);}};
-  const ordered=players.sort((a,b)=>r.ranks[a.id].rank-r.ranks[b.id].rank);
-  const rows=ordered.map(p=>{const same=ordered.some(other=>other.id!==p.id&&JSON.stringify(values[other.id])===JSON.stringify(values[p.id]));const earned=r.sips?.[p.id];const gained=earned==null?'—':`+${earned}`;const old=earned==null?p.budget:p.budget-earned;return `<div class="tv-compact-row ${r.ranks[p.id].rank===1?'winner':''}"><span class="rank">#${r.ranks[p.id].rank}</span>${avatar(p,'small')}<b>${esc(p.name)}</b><span>${score(p)}${same?` <small class="tie-clock">⏱ ${(Number(times[p.id]||0)/1000).toFixed(3)}s</small>`:''}</span><strong class="tv-gains"><span>🍺 ${gained} slokken</span></strong><span class="tv-budget">🍺 ${old} → <b data-budget-from="${old}" data-budget-to="${p.budget}">${p.budget}</b></span></div>`;}).join('');
-  return `${head}<div class="tv-compact-caption">🍺 Verdiende slokken · nieuw biedbudget</div><div class="tv-compact-grid">${rows}</div>`;
+  return renderFinalSipResults(c);
 }
 const previousRewardResults = window.renderResults;
 const previousPersonalOutcome = window.personalOutcome;
 window.personalOutcome = function(c,me) {
+  if(c.phase==='results'&&c.kind!=='auction')return '';
   const base=previousPersonalOutcome(c,me);
   const earned=c.phase==='results'?c.results?.sips?.[me.id]:undefined;
   if(earned===undefined) return base;
@@ -484,6 +513,8 @@ window.personalOutcome = function(c,me) {
   return `<div class="feedback-card feedback-good sip-personal"><strong>${rank?`#${rank} · `:''}🍺 +${earned} slokken verdiend</strong><span>🍺 Jouw budget: ${me.budget-earned} → ${me.budget} slokken voor de volgende Auction</span></div>${base}`;
 };
 window.renderResults = function(c,tv) {
+  if(tv&&c.phase==='subresults'&&c.results&&['geo','closest','minority','higherlower'].includes(c.kind))return renderTVSubresults(c);
+  if(c.phase==='results'&&c.results&&!c.results.skipped&&c.kind!=='auction')return renderFinalSipResults(c);
   if(tv&&c.phase==='results'&&c.results&&!c.results.skipped)return compactTVResults(c);
   const html=previousRewardResults(c,tv);
   if(c.phase!=='results'||!c.results||c.results.skipped) return html;

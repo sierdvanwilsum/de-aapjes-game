@@ -67,7 +67,7 @@ for(const screen of ['player','tv']) {
     for(const html of [app.renderIntro(c),app.renderCountdown(c),app.renderActive(c,p1),app.renderTVActive(c)]) {
       assert(html&&html.length>50,'Leeg '+screen+'-scherm voor '+kind);rendered++;
     }
-    if(kind!=='auction') assert(app.renderIntro(c).includes('10e')&&app.renderIntro(c).includes('+7'),'Volledige slokkenverdeling ontbreekt');
+    if(kind!=='auction') assert(app.renderIntro(c).includes('intro-simple')&&!app.renderIntro(c).includes('sip-reward-guide')&&!app.renderIntro(c).includes('SPELREGELS'),'Korte speluitleg ontbreekt');
     if(kind==='perfect20') {
       assert(!app.renderActive(c,p1).includes('data-timer'),'Perfect 20 toont een klok');
       assert(app.renderCountdown(c).includes('data-countdown'),'Perfect 20 mist gezamenlijke countdown');
@@ -122,23 +122,23 @@ for(const screen of ['player','tv']) {
     else c.results={detail,ranks};
     if(kind!=='auction')c.results.sips={a:7,b:6};
     const html=app.renderResults(c,true);assert(html&&html.length>50,'Geen uitslag voor '+kind);rendered++;
-    if(kind!=='auction')assert(html.includes('+7 slokken')&&html.includes('20 →')&&!html.includes('competitiepunten'),'TV mist verdiende slokken of toont oude competitiepunten');
-    if(kind!=='auction')assert(app.personalOutcome(c,p1).includes('+7 slokken')&&!app.personalOutcome(c,p1).includes('competitiepunten'),'Telefoon mist persoonlijke slokkenbeloning');
+    if(kind!=='auction')assert(html.includes('final-sips')&&html.includes('data-budget-from="20"')&&html.includes('data-budget-to="27"')&&html.includes('+7')&&!/competitiepunten|spelpunten|40 spelpunten/.test(html),'Uniforme slokkenuitslag ontbreekt');
+    if(kind!=='auction')assert(app.personalOutcome(c,p1)===''&&app.renderResults(c,false).includes('final-sips'),'Telefoon toont geen uniforme slokkenuitslag');
     if(kind==='auction')assert(html.includes('DE LUL')&&html.includes('HOOGSTE BOD')&&html.includes('betaald')&&html.includes('→'),'Auction toont laagste, hoogste of budgetverandering niet');
     if(kind==='auction'&&screen==='player'){
       app.setState({...mkState(c),me:'b'});
       assert(app.renderResults(c,false).includes('data-action="auction-choice-player"'),'Speler met de opdracht kan niet vrijwillig kiezen');
     }
-    if(kind==='perfect20')assert(html.includes('20,140 sec'),'Exacte tijd ontbreekt');
-    if(kind==='rebus')assert(app.renderResults(c,false).includes('verkeerd')&&app.renderResults(c,false).includes('originele-instagram-caption.png'),'Rebus of caption-onthulling ontbreekt');
-    if(kind==='rebus')assert(app.personalOutcome(c,p1).includes('Goed opgelost'),'Speler ziet geen goedmelding');
-    if(kind==='memory')assert(app.renderResults(c,false).includes('Wat iedereen heeft ingevuld'),'Memory details ontbreken');
+
+
+
+
     if(['higherlower','minority','geo','closest'].includes(kind)) {
       c.phase='subresults';c.results=kind==='higherlower'?{detail:{a:{guess:'higher',correct:true},b:{guess:'lower',correct:false}},standings:{a:{best_streak:1,correct:1,wrong:0},b:{best_streak:0,correct:0,wrong:1}}}:kind==='minority'?{detail,counts:[1,1],minority:null,groups:[['a'],['b']],standings:{a:0,b:0}}:kind==='closest'?{detail,standings:{a:10,b:0}}:{detail,standings:{a:10,b:20}};
       assert(app.renderResults(c,true).length>100,'Tussenstand ontbreekt voor '+kind);rendered++;
       if(kind==='geo'){
-        assert(app.renderResults(c,true).includes('Dichtstbij deze locatie'),'Beste GeoGuessr-speler ontbreekt');
-        assert(app.renderResults(c,true).includes('Verst weg deze locatie'),'Slechtste GeoGuessr-speler ontbreekt');
+        assert(app.renderResults(c,true).includes('Alle afstanden'),'GeoGuessr-afstanden ontbreken');
+        assert(app.renderResults(c,true).includes('id="geo-map"'),'GeoGuessr-kaart ontbreekt');
         assert(app.renderControl().includes('VOLGENDE RONDE'),'Regie mist volgende locatie');
       }
       if(kind==='higherlower')assert(app.personalOutcome(c,p1).includes('Goed geraden'),'Speler ziet geen Instagram-feedback');
@@ -161,5 +161,16 @@ for(const screen of ['player','tv']) {
   assert(app.locationSourceTile({name:'proef.m4v',url:'/bronmateriaal/locaties/proef.m4v',type:'video/mp4'}).includes('<video'),'Videovoorvertoning ontbreekt');
   app.setState(mkState(null));app.setContentAt('geo',sample.catalog.geo.length-1);
   assert(app.adminContent().includes('Carrer de son Duran'),'Mallorca-locatie ontbreekt in beheer');
+}
+const shortInstructions={perfect20:'Stop de timer zo dicht mogelijk bij 20 seconden, zonder de timer te zien.',rebus:'Los binnen vijf minuten de rebus op. De snelste met het juiste antwoord wint.',higherlower:'Raad wie meer Instagram-volgers heeft en behaal de langste streak.',geo:'Bekijk het beeldmateriaal op de tv en raad waar het is opgenomen.',memory:'Onthoud zoveel mogelijk en beantwoord de vragen.',closest:'Schat het juiste antwoord. Degene die over alle vragen het beste presteert, wint.',minority:'Kies het antwoord waarvan jij denkt dat de minste Aapjes het kiezen.',reaction:'Druk zo snel mogelijk wanneer het scherm groen wordt.'};
+const tenPlayers=Array.from({length:10},(_,i)=>({...p1,id:'p'+i,name:'Speler '+(i+1),budget:20+[7,6,5,4,3,3,2,1,0,0][i],score:0}));
+for(const kind of Object.keys(shortInstructions)) {
+  const game={id:'ten-'+kind,kind,number:1,phase:'intro',content:sample.catalog[kind][0],step_index:0,series_total:kind==='geo'?7:kind==='closest'?4:kind==='minority'?6:1};
+  const app=makeApp('control');app.setState({...mkState(game),players:tenPlayers});
+  assert(app.renderIntro(game).includes(shortInstructions[kind]),'Korte uitleg onjuist voor '+kind);
+  game.phase='results';game.results={ranks:Object.fromEntries(tenPlayers.map((p,i)=>[p.id,{rank:i+1,points:100-i}])),sips:Object.fromEntries(tenPlayers.map((p,i)=>[p.id,[7,6,5,4,3,3,2,1,0,0][i]]))};
+  const html=app.renderControl();
+  assert((html.match(/class=\"final-sips-row/g)||[]).length===10,'Niet alle tien spelers zichtbaar voor '+kind);
+  assert(html.includes('data-budget-from=\"20\"')&&!/competitiepunten|spelpunten/.test(html),'Slokkenuitslag onjuist voor '+kind);
 }
 `UI smoke: ${rendered} schermen gerenderd`;
