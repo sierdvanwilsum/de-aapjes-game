@@ -118,11 +118,19 @@ class SeriesTests(unittest.TestCase):
         state["catalog"]["geo"][5] = old
         state["current"]["series_items"][5] = old.copy()
         before = json.loads(json.dumps(state["current"]["series_items"][:5] + state["current"]["series_items"][6:]))
-        restored = Game(initial_state=state).s
+        restored_game = Game(initial_state=state)
+        restored = restored_game.s
         self.assertEqual(restored["schema_version"], 8)
         self.assertEqual(restored["current"]["series_items"][5]["location"], "Pau de Pita, R. Cmte. Matoso 76, 8650-357 Sagres, Portugal")
         self.assertEqual(restored["current"]["series_items"][5]["video"], "")
         self.assertEqual(restored["current"]["series_items"][:5] + restored["current"]["series_items"][6:], before)
+        restored["current"]["step_index"] = 4
+        restored["current"]["phase"] = "subresults"
+        restored_game.advance()
+        self.assertEqual(restored["current"]["step_index"], 5)
+        self.assertEqual(restored["current"]["phase"], "preview")
+        self.assertEqual(restored["current"]["content"]["location"], "Pau de Pita, R. Cmte. Matoso 76, 8650-357 Sagres, Portugal")
+        self.assertNotIn("location", restored_game.public_state()["current"]["content"])
 
     def test_simple_host_next_runs_geo_video_guess_result_then_next_video(self):
         self.game.start_round("geo")
