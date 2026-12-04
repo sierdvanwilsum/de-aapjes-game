@@ -473,14 +473,17 @@ function finalPerformance(c,p) {
   return '';
 }
 function renderFinalSipResults(c,tv=false) {
+  const perfect20=c.kind==='perfect20';
   const ranked=[...state.players].sort((a,b)=>(c.results.ranks?.[a.id]?.rank??999)-(c.results.ranks?.[b.id]?.rank??999));
   const rows=ranked.map(p=>{
     const rank=c.results.ranks?.[p.id]?.rank, earned=c.results.sips?.[p.id];
+    const performance=c.results.detail?.[p.id]||{}, stop=performance.answer==null?'Time-out':seconds(performance.answer);
+    const deviation=performance.answer==null?'—':seconds(performance.deviation??Math.abs(Number(performance.answer)-20));
     const before=earned==null?p.budget:p.budget-earned;
     const budget=earned==null?`${p.budget}`:`<b data-budget-from="${before}" data-budget-to="${p.budget}">${p.budget}</b>`;
-    return `<div class="final-sips-row ${rank===1?'is-winner':''}" role="row"><span class="final-rank" role="cell">${rank===1?'🥇':rank===2?'🥈':rank===3?'🥉':`${rank??'—'}.`}</span><span class="final-player" role="cell">${avatar(p,'small')}<b>${esc(p.name)}</b></span>${tv?`<span class="final-metric ${c.kind==='geo'||c.kind==='closest'?'final-metric-series':''}" role="cell">${finalPerformance(c,p)}</span>`:''}<strong class="final-earned" role="cell">${earned==null?'—':earned?`+${earned}`:'0'} <span aria-label="slokken">🍺</span></strong><strong class="final-budget" role="cell">${budget} <span aria-label="slokken">🍺</span></strong></div>`;
+    return `<div class="final-sips-row ${rank===1?'is-winner':''}" role="row"><span class="final-rank" role="cell">${rank===1?'🥇':rank===2?'🥈':rank===3?'🥉':`${rank??'—'}.`}</span><span class="final-player" role="cell">${avatar(p,'small')}${perfect20&&!tv?`<span class="final-player-text"><b>${esc(p.name)}</b><small>${stop} · afwijking ${deviation}</small></span>`:`<b>${esc(p.name)}</b>`}</span>${perfect20&&tv?`<span class="final-metric final-stop" role="cell">${stop}</span><span class="final-metric final-deviation" role="cell">${deviation}</span>`:tv?`<span class="final-metric ${c.kind==='geo'||c.kind==='closest'?'final-metric-series':''}" role="cell">${finalPerformance(c,p)}</span>`:''}<strong class="final-earned" role="cell">${earned==null?'—':earned?`+${earned}`:'0'} <span aria-label="slokken">🍺</span></strong><strong class="final-budget" role="cell">${budget} <span aria-label="slokken">🍺</span></strong></div>`;
   }).join('');
-  return `<section class="final-sips ${tv?'has-performance':''} ${c.kind==='geo'?'is-geo':''}" aria-label="Einduitslag ${esc(state.kinds[c.kind])}"><header class="final-sips-title"><span class="eyebrow">EINDUITSLAG</span><h2>🏆 ${esc(state.kinds[c.kind])}</h2></header><div class="final-sips-table" role="table"><div class="final-sips-columns" role="row"><span role="columnheader">Positie</span><span role="columnheader">Aapje</span>${tv?'<span role="columnheader">Prestatie</span>':''}<span role="columnheader">Verdiend</span><span role="columnheader">Budget</span></div>${rows}</div></section>`;
+  return `<section class="final-sips ${tv?'has-performance':''} ${c.kind==='geo'?'is-geo':''} ${perfect20?'is-perfect20':''}" aria-label="Einduitslag ${esc(state.kinds[c.kind])}"><header class="final-sips-title"><span class="eyebrow">EINDUITSLAG</span><h2>🏆 ${esc(state.kinds[c.kind])}</h2></header><div class="final-sips-table" role="table"><div class="final-sips-columns" role="row"><span role="columnheader">Positie</span><span role="columnheader">Aapje</span>${perfect20&&tv?'<span role="columnheader">Stoptijd</span><span role="columnheader">Afwijking</span>':tv?'<span role="columnheader">Prestatie</span>':''}<span role="columnheader">Verdiend</span><span role="columnheader">Budget</span></div>${rows}</div></section>`;
 }
 function renderTVSubresults(c) {
   const r=c.results, step=c.step_index+1;

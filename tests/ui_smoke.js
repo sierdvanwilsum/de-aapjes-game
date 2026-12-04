@@ -136,8 +136,8 @@ for(const screen of ['player','tv']) {
     const html=app.renderResults(c,true);assert(html&&html.length>50,'Geen uitslag voor '+kind);rendered++;
     if(kind!=='auction')assert(html.includes('final-sips')&&html.includes('data-budget-from="20"')&&html.includes('data-budget-to="27"')&&html.includes('+7')&&!/competitiepunten|spelpunten|40 spelpunten/.test(html),'Uniforme slokkenuitslag ontbreekt');
     if(kind!=='auction')assert(app.personalOutcome(c,p1)===''&&app.renderResults(c,false).includes('final-sips'),'Telefoon toont geen uniforme slokkenuitslag');
-    if(kind!=='auction')assert(html.includes('>Prestatie</span>')&&!app.renderResults(c,false).includes('>Prestatie</span>'),'Prestatiekolom hoort alleen op tv');
-    if(kind==='perfect20')assert(html.includes('20,140 sec')&&html.includes('afwijking 0,140 sec'),'Perfect 20 mist exacte tijd en afwijking');
+    if(kind!=='auction'&&kind!=='perfect20')assert(html.includes('>Prestatie</span>')&&!app.renderResults(c,false).includes('>Prestatie</span>'),'Prestatiekolom hoort alleen op tv');
+    if(kind==='perfect20')assert(html.includes('>Stoptijd</span>')&&html.includes('>Afwijking</span>')&&html.includes('20,140 sec')&&html.includes('0,140 sec')&&app.renderResults(c,false).includes('20,140 sec · afwijking 0,140 sec'),'Perfect 20 mist exacte stoptijd of afwijking op tv en telefoon');
     if(kind==='reaction')assert(html.includes('250 ms'),'Reaction Battle mist reactietijd');
     if(kind==='geo')assert(html.includes('Totaal 10,00 km')&&html.includes('1: 10,00 km'),'GeoGuessr mist rondeafstand of totale afstand');
     if(kind==='auction')assert(html.includes('DE LUL')&&html.includes('HOOGSTE BOD')&&html.includes('betaald')&&html.includes('→'),'Auction toont laagste, hoogste of budgetverandering niet');
@@ -188,8 +188,10 @@ for(const kind of Object.keys(shortInstructions)) {
   const app=makeApp('control');app.setState({...mkState(game),players:tenPlayers});
   assert(app.renderIntro(game).includes(shortInstructions[kind]),'Korte uitleg onjuist voor '+kind);
   game.phase='results';game.results={ranks:Object.fromEntries(tenPlayers.map((p,i)=>[p.id,{rank:i+1,points:100-i}])),sips:Object.fromEntries(tenPlayers.map((p,i)=>[p.id,[7,6,5,4,3,3,2,1,0,0][i]]))};
+  if(kind==='perfect20')game.results.detail=Object.fromEntries(tenPlayers.map((p,i)=>[p.id,i===9?{answer:null,deviation:null}:{answer:20+(i+1)/1000,deviation:(i+1)/1000}]));
   const html=app.renderControl();
   assert((html.match(/class=\"final-sips-row/g)||[]).length===10,'Niet alle tien spelers zichtbaar voor '+kind);
+  if(kind==='perfect20')assert(html.includes('>Stoptijd</span>')&&html.includes('>Afwijking</span>')&&html.includes('20,001 sec')&&html.includes('Time-out'),'Perfect 20 met tien spelers mist de exacte tijden of time-out');
   assert(html.includes('data-budget-from=\"20\"')&&!/competitiepunten|spelpunten/.test(html),'Slokkenuitslag onjuist voor '+kind);
 }
 `UI smoke: ${rendered} schermen gerenderd`;
