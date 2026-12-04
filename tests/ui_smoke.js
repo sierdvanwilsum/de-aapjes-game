@@ -97,7 +97,7 @@ for(const screen of ['player','tv']) {
       assert(app.renderHost().includes('Start gokfase'),'Host kan gokfase niet starten');
       assert(app.renderControl().includes('Start gokfase op telefoons'),'Regie mist overgang na video');
       c.phase='active';
-      assert(app.renderControl().includes('Wacht op de uitslag'),'Regie moet tijdens actief spel op de uitslag wachten');
+      assert(app.renderControl().includes('TOON RESULTATEN'),'Regie moet actief spel kunnen afronden');
       assert(!app.renderActive(c,p1).includes('<video'),'Telefoon speelt video tegelijk met kaart');
       assert(!app.renderTVActive(c).includes('<video'),'TV speelt video tegelijk met gokfase');
       rendered+=3;
@@ -120,24 +120,24 @@ for(const screen of ['player','tv']) {
     else c.results={detail,ranks};
     if(kind!=='auction')c.results.sips={a:7,b:6};
     const html=app.renderResults(c,true);assert(html&&html.length>50,'Geen uitslag voor '+kind);rendered++;
-    if(kind!=='auction')assert(html.includes('+7 SLOKKEN')&&html.includes('20 →'),'TV mist verdiende slokken en nieuw budget');
+    if(kind!=='auction')assert(html.includes('+7 🍺')&&html.includes('🍺 27'),'TV mist verdiende slokken en nieuw budget');
     if(kind!=='auction')assert(app.personalOutcome(c,p1).includes('+7 slokken verdiend'),'Telefoon mist persoonlijke slokkenmelding');
-    if(kind==='auction')assert(html.includes('Vrijwillige keuze')&&html.includes('slokken over'),'Auction toont keuze of budget niet');
+    if(kind==='auction')assert(html.includes('DE LUL')&&html.includes('HOOGSTE BOD')&&html.includes('over'),'Auction toont laagste, hoogste of budget niet');
     if(kind==='auction'&&screen==='player'){
       app.setState({...mkState(c),me:'b'});
       assert(app.renderResults(c,false).includes('data-action="auction-choice-player"'),'Speler met de opdracht kan niet vrijwillig kiezen');
     }
     if(kind==='perfect20')assert(html.includes('20,140 sec'),'Exacte tijd ontbreekt');
-    if(kind==='rebus')assert(html.includes('verkeerd')&&html.includes('originele-instagram-caption.png'),'Rebus of caption-onthulling ontbreekt');
+    if(kind==='rebus')assert(app.renderResults(c,false).includes('verkeerd')&&app.renderResults(c,false).includes('originele-instagram-caption.png'),'Rebus of caption-onthulling ontbreekt');
     if(kind==='rebus')assert(app.personalOutcome(c,p1).includes('Goed opgelost'),'Speler ziet geen goedmelding');
-    if(kind==='memory')assert(html.includes('Wat iedereen heeft ingevuld'),'Memory details ontbreken');
+    if(kind==='memory')assert(app.renderResults(c,false).includes('Wat iedereen heeft ingevuld'),'Memory details ontbreken');
     if(['higherlower','minority','geo','closest'].includes(kind)) {
       c.phase='subresults';c.results=kind==='higherlower'?{detail:{a:{guess:'higher',correct:true},b:{guess:'lower',correct:false}},standings:{a:{best_streak:1,correct:1,wrong:0},b:{best_streak:0,correct:0,wrong:1}}}:kind==='minority'?{detail,counts:[1,1],minority:null,groups:[['a'],['b']],standings:{a:0,b:0}}:kind==='closest'?{detail,standings:{a:10,b:0}}:{detail,standings:{a:10,b:20}};
       assert(app.renderResults(c,true).length>100,'Tussenstand ontbreekt voor '+kind);rendered++;
       if(kind==='geo'){
         assert(app.renderResults(c,true).includes('Dichtstbij deze locatie'),'Beste GeoGuessr-speler ontbreekt');
         assert(app.renderResults(c,true).includes('Verst weg deze locatie'),'Slechtste GeoGuessr-speler ontbreekt');
-        assert(app.renderControl().includes('Volgende ronde'),'Regie mist volgende locatie');
+        assert(app.renderControl().includes('VOLGENDE RONDE'),'Regie mist volgende locatie');
       }
       if(kind==='higherlower')assert(app.personalOutcome(c,p1).includes('Goed geraden'),'Speler ziet geen Instagram-feedback');
       if(kind==='minority')assert(app.personalOutcome(c,p1).includes('Geen minderheid'),'Gelijke Minority-uitslag onduidelijk');
@@ -150,7 +150,7 @@ for(const screen of ['player','tv']) {
   assert(app.adminSettings().includes('data-timer-kind="perfect20" value="35" disabled'),'Perfect 20 limiet onjuist');
   app.setState(mkState(null));
   assert(app.renderControl().includes('Open spelerpagina'),'Gecombineerde regie mist spelerlink');
-  assert(app.renderControl().includes('Start eerste spel'),'Gecombineerde regie mist hostbediening');
+  assert(app.renderControl().includes('START SPEL'),'Gecombineerde regie mist hostbediening');
   assert(app.renderControl().includes('Test tv-geluid'),'Tv-regie mist de geluidstest');
   app.setContent('higherlower',sample.catalog.higherlower[0]);
   assert(app.renderField('photo','Profielfoto','image').includes('Kies uit bronmateriaal'),'Foto kiezer ontbreekt');

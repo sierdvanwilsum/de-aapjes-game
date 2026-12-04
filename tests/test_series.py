@@ -34,6 +34,26 @@ class SeriesTests(unittest.TestCase):
             self.game.advance()  # host starts the map immediately after the video
         self.assertEqual(self.game.s["current"]["phase"], "active")
 
+    def test_equal_series_scores_use_total_answer_time(self):
+        for kind in ("closest", "minority", "geo"):
+            with self.subTest(kind=kind):
+                c = self.begin(kind)
+                for step in range(c["series_total"]):
+                    if step:
+                        self.next_question()
+                    if kind == "closest":
+                        answers = [c["content"]["answer"]] * 3
+                    elif kind == "minority":
+                        answers = [0, 0, 1]
+                    else:
+                        answers = [{"lat": c["content"]["lat"], "lng": c["content"]["lng"]}] * 3
+                    for person, answer, elapsed in zip(self.people, answers, (1000, 2000, 3000)):
+                        self.game.submit(person["token"], c["id"], answer, step, elapsed_ms=elapsed)
+                self.game.advance()
+                ranks = c["results"]["ranks"]
+                self.assertLess(ranks[self.people[0]["id"]]["rank"], ranks[self.people[1]["id"]]["rank"])
+                self.assertEqual(len({entry["rank"] for entry in ranks.values()}), 3)
+
     def test_geo_preview_waits_for_host_before_timer_and_hides_media_on_phone(self):
         self.game.start_round("geo")
         c = self.game.s["current"]
@@ -317,6 +337,19 @@ class SeriesTests(unittest.TestCase):
         self.assertEqual(c["results"]["detail"][self.people[0]["id"]]["wrong"], 1)
         self.assertEqual(self.game.s["players"][0]["score"], 10)
         self.assertEqual(self.game.s["players"][0]["stats"]["positions"], [1])
+
+    def test_equal_instagram_streak_is_decided_by_fastest_streak(self):
+        c = self.begin("higherlower")
+        for step, item in enumerate(c["series_items"]):
+            correct = "higher" if item["second"]["followers"] > item["first"]["followers"] else "lower"
+            for index, person in enumerate(self.people):
+                self.game.submit(person["token"], c["id"], correct, step, elapsed_ms=1200 + index * 100)
+            for progress in c["individual"].values():
+                progress["reveal_until"] = 0
+            self.game.tick()
+        self.assertEqual([c["results"]["ranks"][p["id"]]["rank"] for p in self.people], [1, 2, 3])
+        self.assertEqual([c["results"]["sips"][p["id"]] for p in self.people], [7, 6, 5])
+        self.assertLess(c["results"]["tie_times_ms"][self.people[0]["id"]], c["results"]["tie_times_ms"][self.people[1]["id"]])
 
     def test_higher_lower_total_correct_beats_longer_streak(self):
         c = self.begin("higherlower")

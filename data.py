@@ -49,11 +49,15 @@ for account in INSTAGRAM_ACCOUNTS:
 
 CATALOG = {
     "auction": [
-        {"title": "Het kersttoostje", "text": "Breng een dramatische kersttoost uit alsof je een Oscar wint.", "alternative": "Doe het met een glas water of zonder drankje."},
-        {"title": "De aap uit de mouw", "text": "Vertel een onschuldig gênant verhaal over jezelf.", "alternative": "Laat de groep een fictief verhaal verzinnen dat je voorleest."},
-        {"title": "Kerstkaraoke", "text": "Zing het refrein van een kerstlied met volle overtuiging.", "alternative": "Hum het refrein als stille disco."},
-        {"title": "De butler", "text": "Serveer de volgende ronde snacks met een chic accent.", "alternative": "Deel complimenten uit alsof je een butler bent."},
-        {"title": "Foute kersttrui", "text": "Geef een modeshow van 20 seconden met wat je nu draagt.", "alternative": "Geef iemand anders een modeshowcommentaar."},
+        {"title": "TikTok Challenge", "text": "Maak een TikTok exact na. De speler die de meeste slokken heeft geboden, bepaalt welke TikTok je moet namaken. Je hoeft hem niet te posten.", "alternative": "Speel de TikTok alleen voor de groep na; posten is nooit nodig.", "decider_rule": "Bepaalt welke TikTok wordt nagemaakt."},
+        {"title": "Instagram Takeover", "text": "Laat je Instagram-profielfoto voor 24 uur bepalen door de speler die de meeste slokken heeft geboden.", "alternative": "Kies samen een tijdelijke profielfoto zonder je account te wijzigen.", "decider_rule": "Bepaalt de tijdelijke Instagram-profielfoto."},
+        {"title": "Restaurant Roulette", "text": "Bel een restaurant dat nog open is om te vertellen dat je .... in je eten hebt gevonden. De Aapjes bepalen samen wat op de puntjes komt.", "alternative": "Speel het telefoongesprek als rollenspel aan tafel, zonder een echt restaurant te bellen."},
+        {"title": "Karaoke Solo", "text": "Voer helemaal zelfstandig een volledig karaokenummer naar eigen keuze uit.", "alternative": "Doe een korte, gesproken of geplaybackte versie."},
+        {"title": "Shaffy's Snack", "text": "Eet een hondenbrok van Shaffy.", "alternative": "Kies een gewoon eetbaar snackje of sla over."},
+        {"title": "Instagram Like Roulette", "text": "De speler die de meeste slokken heeft geboden, kiest een willekeurige Instagram-post die jij met jouw account moet liken.", "alternative": "Wijs een post aan zonder echt te liken.", "decider_rule": "Kiest welke Instagram-post wordt geliket."},
+        {"title": "Adje Schoen", "text": "De klassieke Adje Schoen.", "alternative": "Gebruik een schone beker met een alcoholvrije drank, neem rustig een slok of sla over."},
+        {"title": "Pink Prison", "text": "Draag het aankomende uur de roze handboeien.", "alternative": "Leg ze naast je neer of draag ze kort zonder vast te zitten."},
+        {"title": "Gefeliciteerd!", "text": "Stuur een voice memo in je familiegroep waarin je iemand uitgebreid feliciteert die helemaal niet jarig is.", "alternative": "Spreek de memo alleen voor de groep in zonder hem te versturen."},
     ],
     "perfect20": [{"title": "De klok liegt niet"}],
     "rebus": [{"title": "De originele caption", "clue": "Los de beeldrebus op", "image": "/bronmateriaal/rebus/voetbalrebus.png", "caption_image": "/bronmateriaal/rebus/originele-instagram-caption.png", "answers": ["Bro net uit de bios #captain amarica #sival wat"]}],

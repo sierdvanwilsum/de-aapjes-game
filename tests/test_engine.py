@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from engine import Game, default_state, haversine, normalized_rebus, now, position_points, settle_auction
+from engine import Game, default_state, haversine, normalized_rebus, now, position_points, settle_auction, timed_positions
 
 class RulesTests(unittest.TestCase):
     def setUp(self):
@@ -174,6 +174,29 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(ranks["a"], {"rank": 1, "points": 8.5})
         self.assertEqual(ranks["b"], {"rank": 1, "points": 8.5})
         self.assertEqual(ranks["c"]["points"], 0)
+
+    def test_equal_minigame_score_uses_millisecond_speed(self):
+        ranks = timed_positions({"a": 4, "b": 4, "c": 2}, {"a": 1200.5, "b": 1200.4, "c": 100}, [10, 7, 5, 3, 1, 0])
+        self.assertEqual([ranks[pid]["rank"] for pid in ("a", "b", "c")], [2, 1, 3])
+        c = self.active("memory")
+        c["started_at"] = now() - 21
+        self.game.submit(self.p1["token"], c["id"], ["Lowlands"], elapsed_ms=24000.5)
+        self.game.submit(self.p2["token"], c["id"], ["Lowlands"], elapsed_ms=24000.4)
+        self.assertEqual(c["results"]["ranks"][self.p2["id"]]["rank"], 1)
+        self.assertEqual(c["results"]["sips"][self.p2["id"]], 7)
+
+    def test_nine_unique_auctions_and_special_highest_bidder(self):
+        self.assertEqual(len(self.game.s["catalog"]["auction"]), 9)
+        self.assertEqual(len({item["title"] for item in self.game.s["catalog"]["auction"]}), 9)
+        self.assertEqual([i+1 for i,item in enumerate(self.game.s["catalog"]["auction"]) if item.get("decider_rule")], [1,2,6])
+        third = self.game.join(self.game.s["room"], "Aap Drie")
+        c = self.active("auction")
+        self.game.submit(self.p1["token"], c["id"], 1)
+        self.game.submit(self.p2["token"], c["id"], 8)
+        self.game.submit(third["token"], c["id"], 8)
+        self.assertIn(c["results"]["decider"], {self.p2["id"], third["id"]})
+        self.assertEqual(set(c["results"]["highest_ids"]), {self.p2["id"], third["id"]})
+        self.assertEqual(c["results"]["loser"], self.p1["id"])
 
     def test_replay_restores_scores(self):
         c = self.active("perfect20")

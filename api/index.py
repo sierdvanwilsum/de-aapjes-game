@@ -348,7 +348,7 @@ class handler(BaseHTTPRequestHandler):
                     loaded["room_id"],
                     loaded,
                     lambda game: game.submit(
-                        body.get("token"), body.get("round_id"), body.get("value"), body.get("step", 0)
+                        body.get("token"), body.get("round_id"), body.get("value"), body.get("step", 0), body.get("elapsed_ms")
                     ),
                 )
                 self._json(result or {"ok": True})

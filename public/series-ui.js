@@ -127,16 +127,11 @@ function sipRewardGuide() {
 rules.higherlower='Je krijgt twee accounts te zien. Van het eerste weet je het aantal volgers. Kies of het volgende account meer of minder volgers heeft. Een fout antwoord zet je huidige streak op nul; je hoogste streak blijft staan. Je hebt tien seconden per vraag.';
 rules.closest='Vier schatvragen vormen samen één spel. Iedereen vult per vraag één getal in. Na elke onthulling zie je de afwijking en verdien je spelpunten voor je positie. De host start de volgende vraag. Het gezamenlijke eindklassement levert één keer competitiepunten op.';
 window.renderIntro = function(c) {
-  const challenge=c.kind==='rebus'?'De rebus verschijnt pas na de gezamenlijke aftelling.':c.kind==='higherlower'?'Speel alle vergelijkingen zelfstandig in dezelfde volgorde.':c.kind==='geo'?'Bekijk het beeld op de tv; daarna start de host de kaart.':c.kind==='auction'?c.content.text:c.kind==='closest'?'De vraag verschijnt bij de start.':gameGoals[c.kind];
-  const rewardParts=[];
-  for(const [label,textField,pointsField] of [['Winnaar','reward_first','bonus_points_first'],['Tweede','reward_second','bonus_points_second'],['Derde','reward_third','bonus_points_third']]) {
-    const parts=[c.content[textField],Number(c.content[pointsField])>0?`+${Number(c.content[pointsField]).toLocaleString('nl-NL')} virtuele punten`:null].filter(Boolean);
-    if(parts.length) rewardParts.push(`${label}: ${parts.join(' en ')}`);
-  }
-  const reward=rewardParts.join(' · ')||'Competitiepunten voor de beste spelers.';
-  const penalty=[c.content.penalty_last|| (c.kind==='auction'?c.content.text:'Geen extra straf ingesteld.'),c.content.other_consequences].filter(Boolean).join(' · ');
-  return `${roundHead(c)}<section class="card wine game-guide"><div class="guide-block"><div class="eyebrow">Speluitleg</div><p>${esc(gameGoals[c.kind])}</p></div><div class="guide-block"><div class="eyebrow">Spelregels</div><p>${esc(rules[c.kind])}</p></div><div class="guide-block"><div class="eyebrow">Opdracht / challenge</div><p>${esc(challenge)}</p></div><div class="guide-block"><div class="eyebrow">Beloning</div>${c.kind==='auction'?`<p>${esc(reward)}</p>`:`${sipRewardGuide()}<p>${esc(reward)}</p>`}</div><div class="guide-block"><div class="eyebrow">${c.kind==='auction'?'Vrijwillig':'Overige afspraken'}</div><p>${c.kind==='auction'?`Opdrachten en drinken zijn vrijwillig. Je mag overslaan of een alcoholvrij alternatief kiezen zonder extra straf. Alternatief: ${esc(c.content.alternative||'Kies zelf een passende uitvoering.')}`:esc(penalty)}</p></div><p class="muted">${c.auto_intro?'Het spel begint vanzelf. Leg je telefoon klaar.':'Wacht tot de host de ronde start.'}</p></section>`;
+  const short={perfect20:'Stop de verborgen timer zo dicht mogelijk bij 20 seconden.',rebus:'Los binnen vijf minuten de rebus op. De snelste juiste oplossing wint.',higherlower:'Raad meer of minder volgers. De meeste goede antwoorden winnen; bij gelijk beslist de streak en daarna de tijd.',geo:'Bekijk het beeld op tv en plaats je pin zo dicht mogelijk bij de juiste locatie.',memory:'Onthoud de woorden en vul er zoveel mogelijk in.',closest:'Schat elk antwoord. De meeste spelpunten over alle vragen winnen.',minority:'Kies de optie die volgens jou de kleinste groep kiest.',reaction:'Reageer zo snel mogelijk zodra het scherm groen wordt.'};
+  if(c.kind==='auction')return `${roundHead(c)}<section class="card wine game-guide compact-guide"><div class="eyebrow">${esc(c.content.title||'De opdracht')}</div><p class="prompt small-prompt">${esc(c.content.text)}</p><p>Laagste bod krijgt de opdracht aangeboden; bij gelijke biedingen beslist loting.</p><details><summary>Vrijwillig alternatief</summary><p>${esc(c.content.alternative||'Kies een alcoholvrije of andere uitvoering.')} Overslaan kan zonder extra straf.</p></details></section>`;
+  return `${roundHead(c)}<section class="card wine game-guide compact-guide"><p class="prompt small-prompt">${esc(short[c.kind]||gameGoals[c.kind])}</p><div class="eyebrow center">Verdien slokken voor de volgende Auction</div>${sipRewardGuide()}<details><summary>Meer spelregels</summary><p>${esc(rules[c.kind])}</p></details></section>`;
 };
+
 rules.geo = 'Bekijk eerst samen het beeld op de tv. Pas als de host de gokfase start, verschijnt de kaart op je telefoon en begint de timer. Alle geselecteerde locaties vormen samen één spel; de totale afstand telt.';
 
 const previousRoundHead = window.roundHead;
@@ -359,17 +354,18 @@ function renderControl() {
   const c=state.current, awards=state.awards_stage>=0;
   let action='', guide='';
   if(awards) action=`<button class="btn full" data-host="awards" ${state.awards_stage>=state.award_steps.length-1?'disabled':''}>Volgende onthulling →</button>`;
-  else if(!c) action=`<button class="btn full" data-host="next">Start eerste spel →</button>${state.mode!=='live'?'<button class="btn full start-christmas" data-action="open-christmas-confirm">START KERSTDINER</button>':''}`;
-  else if(c.phase==='results') action=`<button class="btn full" data-host="next">${state.cursor>=state.schedule_count?'Start prijsuitreiking':'Volgende spel'} →</button>`;
-  else if(c.phase==='reveal_pending') action='<button class="btn full" data-host="advance">Onthul rebusantwoord en uitslag →</button>';
-  else if(c.phase==='subresults') action=`<button class="btn full" data-host="${c.step_index+1===c.series_total?'advance':'next'}">${c.step_index+1===c.series_total?'Toon eindklassement':c.kind==='closest'?'Volgende vraag':'Volgende ronde'} →</button>`;
+  else if(!c) action=`<button class="btn full" data-host="next">START SPEL →</button>${state.mode!=='live'?'<button class="btn full start-christmas" data-action="open-christmas-confirm">START KERSTDINER</button>':''}`;
+  else if(c.phase==='results') action=`<button class="btn full" data-host="next">${state.cursor>=state.schedule_count?'START AWARD SHOW':'VOLGENDE RONDE'} →</button>`;
+  else if(c.phase==='reveal_pending') action='<button class="btn full" data-host="advance">TOON RESULTATEN →</button>';
+  else if(c.phase==='subresults') action=`<button class="btn full" data-host="${c.step_index+1===c.series_total?'advance':'next'}">${c.step_index+1===c.series_total?'TOON EINDKLASSEMENT':c.kind==='geo'?'VOLGENDE RONDE':'VOLGENDE VRAAG'} →</button>`;
   else if(c.phase==='tie_reveal') {action='<button class="btn full" data-host="advance">Toon uitleg beslissingsduel →</button>';guide='Alle biedingen en de spelers met het laagste bod zijn zichtbaar.';}
   else if(c.phase==='tie_prepare') {action=`<button class="btn full" data-host="start_duel" ${Date.now()/1000+serverOffset<c.prepare_until?'disabled':''}>Start beslissingsduel →</button>`;guide='Alle biedingen zijn zichtbaar. Spelers krijgen minimaal acht seconden voorbereiding.';}
   else if(c.phase==='paused') action='<button class="btn full" data-host="resume">Hervat spel →</button>';
   else if(c.kind==='geo'&&c.phase==='preview') {action='<button class="btn full" data-host="advance">Start gokfase op telefoons →</button>';guide=c.content.video?'Speel eerst de video met geluid af. De timer begint pas na jouw klik.':'Bekijk eerst de foto samen. De timer begint pas na jouw klik.';}
-  else if(c.phase==='intro') action=`<button class="btn full" data-host="next" ${c.auto_intro?'disabled':''}>${c.auto_intro?'Spel begint vanzelf…':'Start deze ronde →'}</button>`;
+  else if(c.phase==='intro') action=`<button class="btn full" data-host="next" ${c.auto_intro?'disabled':''}>${c.auto_intro?'SPEL BEGINT…':'START SPEL →'}</button>`;
   else if(c.phase==='countdown') action='<button class="btn full" disabled>De ronde begint vanzelf…</button>';
-  else {action='<button class="btn full" disabled>Wacht op de uitslag…</button>';guide='De ronde sluit vanzelf als iedereen klaar is of de timer afloopt.';}
+  else if(c.phase==='active') action=`<button class="btn full" data-host="finish_round">${c.kind==='auction'?'SLUIT BIEDINGEN':'TOON RESULTATEN'} →</button>`;
+  else {action='<button class="btn full" disabled>Wacht op de uitslag…</button>';}
   const canFinish=c&&(['active','reveal_pending','tie_duel'].includes(c.phase)||(c.phase==='paused'&&['active','tie_duel'].includes(c.previous_phase)));
   const finishButton=c?`<button class="btn secondary small" data-host="finish_round" ${canFinish?'':'disabled title="Start eerst de speelronde"'}>${c.phase==='results'?'Ronde afgerond':'Ronde afronden'}</button>`:'';
   const auctionChoice=c?.kind==='auction'&&c.phase==='results'?`<div class="card auction-choice"><div class="eyebrow">Vrijwillige opdrachtkeuze</div><p>${esc(nameOf(c.results.loser))} kiest zelf wat hij doet. Geen van deze keuzes geeft extra straf.</p><div class="button-row"><button class="btn secondary small" data-action="auction-choice" data-auction-choice="accept">Ik doe de opdracht</button><button class="btn secondary small" data-action="auction-choice" data-auction-choice="alternative">Alcoholvrij alternatief</button><button class="btn secondary small" data-action="auction-choice" data-auction-choice="skip">Ik sla over</button></div></div>`:'';
@@ -461,6 +457,22 @@ function animateSipRewards() {
     requestAnimationFrame(frame);
   });
 }
+function compactTVResults(c) {
+  const r=c.results, players=[...state.players], auction=c.kind==='auction';
+  const title=auction?`Auction ${c.auction_number||c.number} · ${c.content.title}`:state.kinds[c.kind];
+  const head=`<div class="tv-results-head"><span class="round-banner">RONDE ${c.number}</span><h2>${esc(title)}</h2></div>`;
+  if(auction) {
+    const loser=playerOf(r.loser), highest=Math.max(...Object.values(r.bids)), highestPlayers=players.filter(p=>r.bids[p.id]===highest), decider=playerOf(r.decider);
+    const role=decider?`<div class="tv-result-hero decider"><strong>👑 DE BEPALER</strong>${avatar(decider,'large')}<b>${esc(decider.name)}</b><span>Hoogste bod: ${highest} slokken</span><small>${esc(c.content.decider_rule)}</small></div>`:`<div class="tv-result-hero decider"><strong>👑 HOOGSTE BOD</strong><b>${highestPlayers.map(p=>esc(p.name)).join(' · ')}</b><span>${highest} slokken</span></div>`;
+    const rows=players.sort((a,b)=>r.bids[a.id]-r.bids[b.id]||a.name.localeCompare(b.name)).map(p=>`<div class="tv-compact-row ${p.id===r.loser?'lowest':''} ${p.id===r.decider?'highest':''}">${avatar(p,'small')}<b>${esc(p.name)}</b><span>${r.bids[p.id]} geboden</span><strong>🍺 ${p.budget} over</strong></div>`).join('');
+    return `${head}<div class="tv-result-heroes"><div class="tv-result-hero lowest"><strong>🙈 DE LUL · LAAGSTE BOD</strong>${avatar(loser,'large')}<b>${esc(loser.name)}</b><span>${r.bids[loser.id]} slokken · opdracht aangeboden</span></div>${role}</div><div class="tv-compact-task">${esc(c.content.text)}</div><div class="tv-compact-grid tv-auction-grid">${rows}</div><div class="tv-result-note">${r.lottery_ids?.length?`🎲 Loting tussen ${r.lottery_ids.map(nameOf).map(esc).join(' en ')} · `:''}${r.highest_ids?.length>1&&decider?'🎲 Hoogste bod geloot · ':''}Opdrachten blijven vrijwillig.</div>`;
+  }
+  const values=r.values||{}, times=r.tie_times_ms||{};
+  const score=p=>{const d=r.detail?.[p.id]||{};switch(c.kind){case 'perfect20':return d.answer==null?'Time-out':`${seconds(d.answer)} · Δ ${seconds(d.deviation)}`;case 'rebus':return d.seconds==null?'Niet opgelost':seconds(d.seconds);case 'higherlower':return `${d.correct||0} goed · 🔥 ${d.best_streak||0}`;case 'reaction':return d.false?'Valse start':d.ms==null?'Geen reactie':`${d.ms} ms`;case 'memory':return `${d.count||0} / ${d.total||19}`;case 'closest':return `${d.points||0} spelpunten`;case 'minority':return `${d.points||0} punten`;case 'geo':return distance(d.total_km);default:return metric(c,p.id);}};
+  const ordered=players.sort((a,b)=>r.ranks[a.id].rank-r.ranks[b.id].rank);
+  const rows=ordered.map(p=>{const same=ordered.some(other=>other.id!==p.id&&JSON.stringify(values[other.id])===JSON.stringify(values[p.id]));const earned=r.sips?.[p.id]||0;return `<div class="tv-compact-row ${r.ranks[p.id].rank===1?'winner':''}"><span class="rank">#${r.ranks[p.id].rank}</span>${avatar(p,'small')}<b>${esc(p.name)}</b><span>${score(p)}${same?` <small class="tie-clock">⏱ ${(Number(times[p.id]||0)/1000).toFixed(3)}s</small>`:''}</span><strong>+${earned} 🍺</strong><span>🍺 ${p.budget}</span></div>`;}).join('');
+  return `${head}<div class="tv-compact-caption">Eindklassement · slokken verdiend · nieuw budget</div><div class="tv-compact-grid">${rows}</div>`;
+}
 const previousRewardResults = window.renderResults;
 const previousPersonalOutcome = window.personalOutcome;
 window.personalOutcome = function(c,me) {
@@ -471,6 +483,7 @@ window.personalOutcome = function(c,me) {
   return `<div class="feedback-card feedback-good sip-personal"><strong>🍺 ${rank?`#${rank} · `:''}+${earned} slokken verdiend</strong><span>${me.budget-earned} → ${me.budget} slokken beschikbaar voor de Auction</span></div>${base}`;
 };
 window.renderResults = function(c,tv) {
+  if(tv&&c.phase==='results'&&c.results&&!c.results.skipped)return compactTVResults(c);
   const html=previousRewardResults(c,tv);
   if(c.phase!=='results'||!c.results||c.results.skipped) return html;
   const x=c.content, lines=[];
