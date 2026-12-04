@@ -14,28 +14,23 @@
     "auction": [
       {
         "title": "Het kersttoostje",
-        "text": "Breng een dramatische kersttoost uit alsof je een Oscar wint.",
-        "alternative": "Doe het met een glas water of zonder drankje."
+        "text": "Breng een dramatische kersttoost uit alsof je een Oscar wint."
       },
       {
         "title": "De aap uit de mouw",
-        "text": "Vertel een onschuldig gênant verhaal over jezelf.",
-        "alternative": "Laat de groep een fictief verhaal verzinnen dat je voorleest."
+        "text": "Vertel een onschuldig gênant verhaal over jezelf."
       },
       {
         "title": "Kerstkaraoke",
-        "text": "Zing het refrein van een kerstlied met volle overtuiging.",
-        "alternative": "Hum het refrein als stille disco."
+        "text": "Zing het refrein van een kerstlied met volle overtuiging."
       },
       {
         "title": "De butler",
-        "text": "Serveer de volgende ronde snacks met een chic accent.",
-        "alternative": "Deel complimenten uit alsof je een butler bent."
+        "text": "Serveer de volgende ronde snacks met een chic accent."
       },
       {
         "title": "Foute kersttrui",
-        "text": "Geef een modeshow van 20 seconden met wat je nu draagt.",
-        "alternative": "Geef iemand anders een modeshowcommentaar."
+        "text": "Geef een modeshow van 20 seconden met wat je nu draagt."
       }
     ],
     "perfect20": [

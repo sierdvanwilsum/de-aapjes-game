@@ -150,6 +150,24 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(restored.s["players"][0]["score"], 12)
         self.assertEqual(restored.s["players"][0]["budget"], 37)
 
+    def test_auction_alternatives_disappear_without_resetting_session(self):
+        state = default_state()
+        state["schema_version"] = 6
+        state["catalog"]["auction"][0]["alternative"] = "Oude tekst"
+        state["current"] = {"kind": "auction", "content": {"text": "Opdracht", "alternative": "Oude tekst"}}
+        state["history"] = [{"kind": "auction", "content": {"alternative": "Oude tekst"}, "results": {}}]
+        state["players"] = self.game.s["players"]
+        migrated = Game(initial_state=state).s
+        self.assertEqual(migrated["schema_version"], 7)
+        self.assertEqual(len(migrated["players"]), 2)
+        self.assertNotIn("alternative", migrated["catalog"]["auction"][0])
+        self.assertNotIn("alternative", migrated["current"]["content"])
+        self.assertNotIn("alternative", migrated["history"][0]["content"])
+
+    def test_import_cannot_restore_auction_alternative(self):
+        self.game.host_action("import", {"data": {"catalog": {"auction": [{"title": "Test", "text": "Doe de opdracht.", "alternative": "Oude tekst"}]}}})
+        self.assertNotIn("alternative", self.game.s["catalog"]["auction"][0])
+
     def test_auction_choice_has_no_extra_penalty(self):
         c = self.active("auction")
         self.game.submit(self.p1["token"], c["id"], 10)
@@ -174,6 +192,7 @@ class RulesTests(unittest.TestCase):
         self.assertEqual([p["budget"] for p in self.game.s["players"]], [20, 15])
         self.assertEqual(c["results"]["loser"], self.p1["id"])
         self.assertEqual(c["content"]["text"], "Nieuwe testopdracht")
+        self.assertNotIn("alternative", c["content"])
 
     def test_secret_answers_and_reconnect(self):
         c = self.active("closest")

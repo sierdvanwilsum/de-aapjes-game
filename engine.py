@@ -86,14 +86,25 @@ def default_state():
             "history": [], "settings": {"budget": 20, "points": [10, 7, 5, 3, 1, 0],
                                       "timers": DEFAULT_TIMERS.copy(), "series_rounds": {"geo": 7, "minority": 6},
                                       "sound": True},
-            "awards_stage": -1, "revision": 0, "schema_version": 6,
+            "awards_stage": -1, "revision": 0, "schema_version": 7,
             "session_id": secrets.token_urlsafe(16), "mode": "test"}
 
 def migrate_state(state):
     """Keep old scores/history while updating only future content and schedule."""
     version = state.get("schema_version", 1)
-    if version >= 6:
+    if version >= 7:
         return False
+    if version == 6:
+        for item in state.get("catalog", {}).get("auction", []):
+            item.pop("alternative", None)
+        current = state.get("current") or {}
+        if current.get("kind") == "auction":
+            current.get("content", {}).pop("alternative", None)
+        for round_ in state.get("history", []):
+            if round_.get("kind") == "auction":
+                round_.get("content", {}).pop("alternative", None)
+        state["schema_version"] = 7
+        return True
     if version == 5:
         for player in state.get("players", []):
             player["score"] = player.get("stats", {}).get("sips_earned", 0)
@@ -1175,6 +1186,8 @@ class Game:
             elif action == "catalog":
                 kind, index, item = payload.get("kind"), payload.get("index"), payload.get("item")
                 validate_content(kind, item)
+                if kind == "auction":
+                    item = {key: value for key, value in item.items() if key != "alternative"}
                 if index is None:
                     self.s["catalog"][kind].append(item)
                 else:
@@ -1282,7 +1295,7 @@ class Game:
                 if not task:
                     raise ValueError("Vul een opdracht in")
                 c["content"]["text"] = task
-                c["content"]["alternative"] = str(payload.get("alternative", ""))[:500]
+                c["content"].pop("alternative", None)
             elif action == "correct_score":
                 p = next((p for p in self.s["players"] if p["id"] == payload.get("id")), None)
                 if not p:
@@ -1331,7 +1344,7 @@ class Game:
                             validate_content(kind, item)
                 for kind, items in data.get("catalog", {}).items():
                     if kind in KINDS and isinstance(items, list):
-                        self.s["catalog"][kind] = items[:100]
+                        self.s["catalog"][kind] = [{key: value for key, value in item.items() if key != "alternative"} for item in items[:100]] if kind == "auction" else items[:100]
                 if isinstance(data.get("schedule"), list):
                     self.s["schedule"] = [k for k in data["schedule"] if k in KINDS][:200]
                 if isinstance(data.get("players"), list):
