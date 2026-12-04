@@ -59,7 +59,7 @@ Stop de server met `Ctrl+C`. De voortgang blijft bewaard in `runtime/game.sqlite
 5. Gebruik het tabblad **Content** om opdrachten, vragen, antwoorden en afbeeldingen zonder code te bewerken. In **Speelschema** kun je onderdelen verplaatsen, verwijderen en toevoegen.
 6. Kies **Start prijsuitreiking**. De host onthult handmatig plaats 3, 2 en 1, daarna de overige spelers, de laatste twee, het volledige klassement en de individuele awards.
 
-**Hele spel opnieuw beginnen:** klik op het regiescherm op **↺ RESET HELE SPEL** en bevestig. De app maakt een nieuwe roomcode, wist spelers en spelresultaten, zet het schema terug naar Auction 1 en laat iedereen opnieuw deelnemen met 20 slokken. Opdrachten, vragen, locaties, media en de lokale GeoGuessr-koppelingen blijven bewaard.
+**Hele spel opnieuw beginnen:** open **Host en contentbeheer**, klik daar op **↺ RESET HELE SPEL** en bevestig. Deze knop staat niet op het tv-scherm met regieknoppen. De app maakt een nieuwe roomcode, wist spelers en spelresultaten, zet het schema terug naar Auction 1 en laat iedereen opnieuw deelnemen met 20 slokken. Opdrachten, vragen, locaties, media en de lokale GeoGuessr-koppelingen blijven bewaard.
 
 **Testmodus:** de knop **Vul aan met 9 testspelers** voegt fictieve bots toe. Zij antwoorden automatisch, zodat de host alle rondes alleen kan bekijken. Voor een echte sessie start je daarna een nieuwe speelsessie. Handmatig toegevoegde spelers reserveren een naam en kunnen die via de deelnamelink claimen.
 
