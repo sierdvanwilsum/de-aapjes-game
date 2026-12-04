@@ -125,6 +125,21 @@ def _source_media_path(path):
     return None, None
 
 
+def _public_game_media_paths(game):
+    current = game.s.get("current") or {}
+    paths = {player.get("photo") for player in game.s.get("players", [])}
+    if current.get("phase") in ("preview", "active", "subresults", "results"):
+        content = current.get("content") or {}
+        paths.update(content.get(field) for field in ("image", "video"))
+        paths.update(content.get("images") or [])
+        for account in (content.get("first"), content.get("second")):
+            if isinstance(account, dict):
+                paths.add(account.get("photo"))
+        if current.get("phase") == "results":
+            paths.add(content.get("caption_image"))
+    return paths
+
+
 def _signed_media_url(key):
     result = _supabase(
         "/storage/v1/object/sign/" + quote(BUCKET, safe="") + "/" + quote(key, safe="/"),
@@ -285,11 +300,11 @@ class handler(BaseHTTPRequestHandler):
                 media_token = query.get("token", [""])[0]
                 loaded = load_state()
                 game = Game(initial_state=loaded["state"])
-                if not game.is_host(media_token) and not game.player(media_token):
+                current = game.s.get("current") or {}
+                if not game.is_host(media_token) and not game.player(media_token) and path not in _public_game_media_paths(game):
                     raise APIError("Spelertoegang nodig", 403)
                 caption_paths = {item.get("caption_image") for item in game.s["catalog"].get("rebus", []) if item.get("caption_image")}
                 if path in caption_paths and not game.is_host(media_token):
-                    current = game.s.get("current") or {}
                     if current.get("kind") != "rebus" or current.get("phase") != "results" or current.get("content", {}).get("caption_image") != path:
                         raise APIError("De originele caption verschijnt pas na de uitslag", 403)
                 target = _signed_media_url(key)

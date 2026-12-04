@@ -60,6 +60,18 @@ class StatelessApiTests(unittest.TestCase):
         self.assertEqual(api._source_media_path("/etc/passwd"), (None, None))
         self.assertEqual(api._source_media_path("/uploads/../host-pin.txt")[0], "uploads/../host-pin.txt")
 
+    def test_public_tv_media_only_contains_current_reveal(self):
+        game = api.Game(initial_state=default_state())
+        game.s["current"] = {"kind": "rebus", "phase": "intro", "content": {
+            "image": "/uploads/rebus.png", "caption_image": "/uploads/antwoord.png"}}
+        self.assertNotIn("/uploads/rebus.png", api._public_game_media_paths(game))
+        self.assertNotIn("/uploads/antwoord.png", api._public_game_media_paths(game))
+        game.s["current"]["phase"] = "active"
+        self.assertIn("/uploads/rebus.png", api._public_game_media_paths(game))
+        self.assertNotIn("/uploads/antwoord.png", api._public_game_media_paths(game))
+        game.s["current"]["phase"] = "results"
+        self.assertIn("/uploads/antwoord.png", api._public_game_media_paths(game))
+
 
 if __name__ == "__main__":
     unittest.main()
