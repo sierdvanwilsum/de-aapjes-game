@@ -96,11 +96,33 @@ class SeriesTests(unittest.TestCase):
         self.assertEqual(len(items), 7)
         self.assertEqual(len({item["local_file"] for item in items}), 7)
         self.assertTrue(all(item.get("personal_id") for item in items))
+        self.assertEqual(items[5]["title"], "Shotje met slagroom")
+        self.assertEqual(items[5]["location"], "Pau de Pita, R. Cmte. Matoso 76, 8650-357 Sagres, Portugal")
+        self.assertAlmostEqual(items[5]["lat"], 37.008419)
+        self.assertAlmostEqual(items[5]["lng"], -8.9384279)
+        self.assertEqual(items[5]["video"], "")
+        self.assertEqual(items[5]["local_file"], "Videos geoguesser /shotje-met-slagroom.mp4")
         self.assertIn("Mallorca", items[-1]["location"])
         self.assertIn("F98CFD67", items[-1]["local_file"])
         self.assertFalse(items[-1]["needs_pin"])
         self.assertAlmostEqual(items[-1]["lat"], 39.7164023007644)
         self.assertAlmostEqual(items[-1]["lng"], 2.77821797556215)
+
+    def test_running_geo_series_replaces_only_future_round_six(self):
+        self.game.start_round("geo")
+        state = json.loads(json.dumps(self.game.s))
+        state["schema_version"] = 7
+        old = {**state["catalog"]["geo"][5], "title": "Caption: Recap", "location": "Basisweg 63, Amsterdam (Lofi)",
+               "lat": 52.39125462, "lng": 4.82422186, "video": "/uploads/old.mp4",
+               "local_file": "Videos geoguesser /old.mov", "personal_id": "copy_88162C3B-9ACB-4870-90A1-ED25C6A6C4A5"}
+        state["catalog"]["geo"][5] = old
+        state["current"]["series_items"][5] = old.copy()
+        before = json.loads(json.dumps(state["current"]["series_items"][:5] + state["current"]["series_items"][6:]))
+        restored = Game(initial_state=state).s
+        self.assertEqual(restored["schema_version"], 8)
+        self.assertEqual(restored["current"]["series_items"][5]["location"], "Pau de Pita, R. Cmte. Matoso 76, 8650-357 Sagres, Portugal")
+        self.assertEqual(restored["current"]["series_items"][5]["video"], "")
+        self.assertEqual(restored["current"]["series_items"][:5] + restored["current"]["series_items"][6:], before)
 
     def test_simple_host_next_runs_geo_video_guess_result_then_next_video(self):
         self.game.start_round("geo")

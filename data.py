@@ -81,6 +81,32 @@ CATALOG = {
     "geo": [],
 }
 
+GEO_REPLACEMENT = {
+    "title": "Shotje met slagroom",
+    "hint": "Waar gebeurde dit?",
+    "image": "",
+    "video": "",
+    "local_file": "Videos geoguesser /shotje-met-slagroom.mp4",
+    "location": "Pau de Pita, R. Cmte. Matoso 76, 8650-357 Sagres, Portugal",
+    "lat": 37.008419,
+    "lng": -8.9384279,
+    "needs_pin": False,
+    "needs_match": False,
+    "personal_id": "shotje-met-slagroom-pau-de-pita",
+    "coordinate_source": "https://www.freguesias.pt/portal/onde_comer_dormir.php?cod=081504&pageNum_comer_dormir=3&totalRows_comer_dormir=16",
+}
+
+def replace_recap_geo(items):
+    """Replace only the former sixth Recap location; keep all other rounds intact."""
+    result = list(items)
+    for index, item in enumerate(result):
+        if item.get("personal_id") == "copy_88162C3B-9ACB-4870-90A1-ED25C6A6C4A5" or (
+            item.get("title") == "Caption: Recap" and "Basisweg 63" in item.get("location", "")
+        ):
+            result[index] = dict(GEO_REPLACEMENT)
+            break
+    return result
+
 def personal_geo_content():
     """Keep supplied video/address matches reviewable and portable as JSON."""
     path = Path(__file__).resolve().parent / "bronmateriaal" / "locaties" / "koppelingen.json"
@@ -97,7 +123,7 @@ def personal_geo_content():
                         "edit_center_lng": row.get("kaartcentrum", [None, None])[1],
                         "personal_id": Path(row["video"]).stem,
                         "coordinate_source": row.get("coordinatenbron", "")})
-    return content
+    return replace_recap_geo(content)
 
 def merge_personal_geo(existing):
     supplied = personal_geo_content()

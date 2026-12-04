@@ -13,7 +13,7 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 
-from data import CATALOG, DEFAULT_TIMERS, INSTAGRAM_ACCOUNTS, KINDS, TEST_NAMES, amsterdam_today, merge_personal_geo, schedule
+from data import CATALOG, DEFAULT_TIMERS, INSTAGRAM_ACCOUNTS, KINDS, TEST_NAMES, amsterdam_today, merge_personal_geo, replace_recap_geo, schedule
 from series import GEO_TIMEOUT_KM, SERIES_KINDS, higherlower_sequence, memory_results, rank_values
 
 def now():
@@ -86,14 +86,24 @@ def default_state():
             "history": [], "settings": {"budget": 20, "points": [10, 7, 5, 3, 1, 0],
                                       "timers": DEFAULT_TIMERS.copy(), "series_rounds": {"geo": 7, "minority": 6},
                                       "sound": True},
-            "awards_stage": -1, "revision": 0, "schema_version": 7,
+            "awards_stage": -1, "revision": 0, "schema_version": 8,
             "session_id": secrets.token_urlsafe(16), "mode": "test"}
 
 def migrate_state(state):
     """Keep old scores/history while updating only future content and schedule."""
     version = state.get("schema_version", 1)
-    if version >= 7:
+    if version >= 8:
         return False
+    if version == 7:
+        catalog = state.setdefault("catalog", {})
+        catalog["geo"] = replace_recap_geo(catalog.get("geo", []))
+        current = state.get("current") or {}
+        if current.get("kind") == "geo" and current.get("step_index", 0) <= 5 and len(current.get("series_items", [])) > 5:
+            current["series_items"] = replace_recap_geo(current["series_items"])
+            if current.get("step_index") == 5 and current.get("phase") in ("intro", "preview", "countdown"):
+                current["content"] = copy.deepcopy(current["series_items"][5])
+        state["schema_version"] = 8
+        return True
     if version == 6:
         for item in state.get("catalog", {}).get("auction", []):
             item.pop("alternative", None)
