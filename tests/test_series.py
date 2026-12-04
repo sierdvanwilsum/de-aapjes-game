@@ -290,10 +290,11 @@ class SeriesTests(unittest.TestCase):
         self.game.advance()
         self.assertEqual(c["phase"], "results")
         self.assertEqual(len(c["results"]["sips"]), len(self.people))
+        self.assertTrue(all("points" not in rank for rank in c["results"]["ranks"].values()))
         self.assertEqual([p["budget"] for p in self.game.s["players"]],
                          [starting_budgets[i] + c["results"]["sips"][p["id"]] for i, p in enumerate(self.game.s["players"])])
         self.assertEqual(len(c["results"]["rounds"]), 4)
-        self.assertEqual([p["score"] for p in self.game.s["players"]], [10, 7, 0])
+        self.assertEqual([p["score"] for p in self.game.s["players"]], [7, 6, 5])
         self.assertEqual(len(self.game.s["history"]), 1)
 
     def test_memory_accepts_one_typo_and_deduplicates(self):
@@ -335,7 +336,7 @@ class SeriesTests(unittest.TestCase):
         self.assertEqual(c["phase"], "results")
         self.assertEqual(len(self.game.s["history"]), 1)
         self.assertEqual(c["results"]["detail"][self.people[0]["id"]]["wrong"], 1)
-        self.assertEqual(self.game.s["players"][0]["score"], 10)
+        self.assertEqual(self.game.s["players"][0]["score"], 7)
         self.assertEqual(self.game.s["players"][0]["stats"]["positions"], [1])
 
     def test_equal_instagram_streak_is_decided_by_fastest_streak(self):
@@ -423,7 +424,7 @@ class SeriesTests(unittest.TestCase):
             self.assertEqual([p["score"] for p in self.game.s["players"]], [0, 0, 0])
             self.assertEqual(c["results"]["standings"][self.people[2]["id"]], step+1)
         self.game.advance()
-        self.assertEqual(self.game.s["players"][2]["score"], 10)
+        self.assertEqual(self.game.s["players"][2]["score"], 7)
         self.assertEqual(len(self.game.s["history"]), 1)
 
     def test_geo_penalty_cumulative_and_final_hidden(self):
@@ -449,7 +450,7 @@ class SeriesTests(unittest.TestCase):
         self.game.advance()
         self.assertEqual(c["phase"], "results")
         self.assertEqual(c["results"]["detail"][self.people[1]["id"]]["total_km"], total*GEO_TIMEOUT_KM)
-        self.assertEqual(self.game.s["players"][0]["score"], 10)
+        self.assertEqual(self.game.s["players"][0]["score"], 7)
         self.assertEqual(len(self.game.s["history"]), 1)
 
     def test_award_show_reveal_order(self):

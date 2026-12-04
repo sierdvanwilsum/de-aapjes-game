@@ -66,7 +66,7 @@ def position_points(values, score_config, reverse=True):
     """Shared ranks receive the average of occupied places."""
     return rank_values(values, score_config, reverse)
 
-def timed_positions(values, times_ms, score_config, reverse=True):
+def timed_positions(values, times_ms, reverse=True):
     """Unique final places: performance, then measured response time."""
     def key(pid):
         value = values[pid]
@@ -75,8 +75,7 @@ def timed_positions(values, times_ms, score_config, reverse=True):
         parts = value if isinstance(value, tuple) else (value,)
         return (0, *( -float(part) if reverse else float(part) for part in parts), float(times_ms.get(pid, float("inf"))), pid)
     ordered = sorted(values, key=key)
-    return {pid: {"rank": index + 1, "points": score_config[-1] if index == len(ordered)-1 else score_config[min(index, len(score_config)-2)]}
-            for index, pid in enumerate(ordered)}
+    return {pid: {"rank": index + 1} for index, pid in enumerate(ordered)}
 
 SIP_REWARDS = (7, 6, 5, 4, 3, 3, 2, 1, 0, 0)
 
@@ -87,18 +86,23 @@ def default_state():
             "history": [], "settings": {"budget": 20, "points": [10, 7, 5, 3, 1, 0],
                                       "timers": DEFAULT_TIMERS.copy(), "series_rounds": {"geo": 7, "minority": 6},
                                       "sound": True},
-            "awards_stage": -1, "revision": 0, "schema_version": 5,
+            "awards_stage": -1, "revision": 0, "schema_version": 6,
             "session_id": secrets.token_urlsafe(16), "mode": "test"}
 
 def migrate_state(state):
     """Keep old scores/history while updating only future content and schedule."""
     version = state.get("schema_version", 1)
-    if version >= 5:
+    if version >= 6:
         return False
+    if version == 5:
+        for player in state.get("players", []):
+            player["score"] = player.get("stats", {}).get("sips_earned", 0)
+        state["schema_version"] = 6
+        return True
     if version == 4:
         state.setdefault("catalog", {})["auction"] = copy.deepcopy(CATALOG["auction"])
         state["schema_version"] = 5
-        return True
+        return migrate_state(state)
     if version == 3:
         state["settings"]["budget"] = 20
         past = state["schedule"][:state["cursor"]]
@@ -764,26 +768,22 @@ class Game:
         times = {pid: (answer["ms"] if kind == "reaction" and (answer := answers.get(pid)) and not answer["false"] else
                        answer * 1000 if kind == "perfect20" and (answer := answers.get(pid)) is not None else
                        c.get("answer_times", {}).get(pid, timeout_ms)) for pid in values}
-        ranks = timed_positions(values, times, self.s["settings"]["points"], reverse=not lower_best)
+        ranks = timed_positions(values, times, reverse=not lower_best)
         if kind == "minority":
             counts = [list(answers.values()).count(0), list(answers.values()).count(1)]
             if not counts[0] or not counts[1] or counts[0] == counts[1]:
-                ranks = {p["id"]: {"rank": None, "points": 0} for p in self.s["players"]}
+                ranks = {p["id"]: {"rank": None} for p in self.s["players"]}
         valid_ranks = [r["rank"] for r in ranks.values() if r["rank"] is not None]
         last_rank = max(valid_ranks) if valid_ranks else None
-        bonus_points = {}
         for p in self.s["players"]:
             r = ranks[p["id"]]
-            bonus = float(c["content"].get({1: "bonus_points_first", 2: "bonus_points_second", 3: "bonus_points_third"}.get(r["rank"], ""), 0) or 0)
-            bonus_points[p["id"]] = bonus
-            p["score"] = round(p["score"] + r["points"] + bonus, 2)
             if r["rank"] is not None:
                 p["stats"]["positions"].append(r["rank"])
                 if r["rank"] == 1:
                     p["stats"]["wins"] += 1
                 if last_rank and last_rank > 1 and r["rank"] == last_rank:
                     p["stats"]["losses"] += 1
-        c["results"] = {"detail": detail, "ranks": ranks, "values": values, "tie_times_ms": times, "bonus_points": bonus_points}
+        c["results"] = {"detail": detail, "ranks": ranks, "values": values, "tie_times_ms": times}
         self._complete(c)
 
     def _finalize_series_step(self, c):
@@ -874,14 +874,10 @@ class Game:
             reverse = False
         times = ({pid: (t.get("best_streak_ms", t.get("total_answer_ms", 0.0)) if t["best_streak"] else t.get("total_answer_ms", 0.0)) for pid, t in tally.items()}
                  if kind == "higherlower" else c.get("total_answer_ms", {}))
-        ranks = timed_positions(values, times, self.s["settings"]["points"], reverse)
+        ranks = timed_positions(values, times, reverse)
         last_rank = max((value["rank"] for value in ranks.values()), default=None)
-        bonus_points = {}
         for p in self.s["players"]:
             pid, rank = p["id"], ranks[p["id"]]
-            bonus = float(c["content"].get({1: "bonus_points_first", 2: "bonus_points_second", 3: "bonus_points_third"}.get(rank["rank"], ""), 0) or 0)
-            bonus_points[pid] = bonus
-            p["score"] = round(p["score"] + rank["points"] + bonus, 2)
             p["stats"]["positions"].append(rank["rank"])
             if rank["rank"] == 1:
                 p["stats"]["wins"] += 1
@@ -897,7 +893,7 @@ class Game:
                 if valid:
                     previous = p["stats"].get("geo_best")
                     p["stats"]["geo_best"] = min(min(valid), previous) if previous is not None else min(valid)
-        c["results"] = {"detail": copy.deepcopy(tally), "ranks": ranks, "values": values, "tie_times_ms": times, "bonus_points": bonus_points,
+        c["results"] = {"detail": copy.deepcopy(tally), "ranks": ranks, "values": values, "tie_times_ms": times,
                         "rounds": copy.deepcopy(c["rounds"])}
         self._complete(c)
 
@@ -923,6 +919,7 @@ class Game:
                 earned = SIP_REWARDS[rank - 1] if isinstance(rank, int) and 1 <= rank <= len(SIP_REWARDS) else 0
                 player["budget"] += earned
                 player["stats"]["sips_earned"] = player["stats"].get("sips_earned", 0) + earned
+                player["score"] = player["stats"]["sips_earned"]
                 rewards[player["id"]] = earned
             c["results"]["sips"] = rewards
             c["sips_awarded"] = True
@@ -1039,15 +1036,15 @@ class Game:
             return sorted(ps, key=lambda p: (key(p) is None,
                           -(key(p) if key(p) is not None else 0) if reverse else (key(p) if key(p) is not None else 0)))[0]
         rules = [
-            ("🏆", "De Opperaap", lambda p: p["score"], True, "punten"),
-            ("🐒", "De Domste Aap", lambda p: p["score"], False, "punten"),
+            ("🏆", "De Opperaap", lambda p: p["score"], True, "slokken verdiend"),
+            ("🐒", "De Domste Aap", lambda p: p["score"], False, "slokken verdiend"),
             ("🍌", "De Gierige Aap", lambda p: p["budget"], True, "slokken over"),
             ("💸", "De Big Spender", lambda p: p["stats"]["spent"], True, "slokken betaald"),
             ("🧾", "De Meesterbieder", lambda p: p["stats"].get("bid_total", 0), True, "slokken ingezet"),
             ("🤡", "De Clown", lambda p: p["stats"]["auctions"], True, "opdrachten"),
             ("🍺", "De Slokkenkoning", lambda p: p["stats"].get("sips_earned", 0), True, "slokken verdiend"),
             ("🎯", "De Veilingvos", lambda p: p["stats"].get("auction_wins", 0), True, "Auctions tactisch gewonnen"),
-            ("🎮", "De Minigamekoning", lambda p: p["score"], True, "competitiepunten"),
+            ("🎮", "De Minigamekoning", lambda p: p["stats"]["wins"], True, "minigames gewonnen"),
             ("⚡", "De Snelste Aap", lambda p: p["stats"]["reaction_best"], False, "ms"),
             ("🌍", "De Wereldreiziger", lambda p: p["stats"].get("geo_total") if p["stats"].get("geo_total") is not None else p["stats"]["geo_best"], False, "km"),
             ("🧠", "De Professor", lambda p: p["stats"]["memory_best"], True, "voorwerpen"),
@@ -1291,9 +1288,14 @@ class Game:
                 if not p:
                     raise ValueError("Speler niet gevonden")
                 score = float(payload.get("score", 0))
-                if not math.isfinite(score) or score < 0 or score > 1e6:
-                    raise ValueError("Ongeldige score")
-                p["score"] = round(score, 2)
+                if not math.isfinite(score) or not score.is_integer() or score < 0 or score > 1e6:
+                    raise ValueError("Ongeldig aantal verdiende slokken")
+                delta = int(score) - p["stats"].get("sips_earned", 0)
+                if p["budget"] + delta < 0:
+                    raise ValueError("Correctie zou een negatief slokkenbudget geven")
+                p["stats"]["sips_earned"] = int(score)
+                p["score"] = int(score)
+                p["budget"] += delta
             elif action == "awards":
                 self.s["awards_stage"] = min(len(self.award_steps())-1, self.s["awards_stage"] + 1)
             elif action == "awards_reset":

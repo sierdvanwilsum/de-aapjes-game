@@ -76,14 +76,14 @@ class RulesTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.game.host_action("seed_bots", {})
 
-    def test_virtual_reward_points_are_added_to_winner(self):
+    def test_old_bonus_points_do_not_add_a_second_currency(self):
         self.game.s["catalog"]["perfect20"][0]["bonus_points_first"] = 5
         c = self.active("perfect20")
         c["started_at"] = now() - 21
         self.game.submit(self.p1["token"], c["id"], 20)
         self.game.submit(self.p2["token"], c["id"], 25)
-        self.assertEqual(self.game.s["players"][0]["score"], 15)
-        self.assertEqual(c["results"]["bonus_points"][self.p1["id"]], 5)
+        self.assertEqual(self.game.s["players"][0]["score"], 7)
+        self.assertNotIn("bonus_points", c["results"])
 
     def test_minigame_sips_are_awarded_once_and_survive_reconnect(self):
         third = self.game.join(self.game.s["room"], "Aap Drie")
@@ -92,13 +92,23 @@ class RulesTests(unittest.TestCase):
         for person, seconds in ((self.p1, 20), (self.p2, 22), (third, 25)):
             self.game.submit(person["token"], c["id"], seconds)
         self.assertEqual(c["results"]["sips"], {self.p1["id"]: 7, self.p2["id"]: 6, third["id"]: 5})
+        self.assertTrue(all("points" not in rank for rank in c["results"]["ranks"].values()))
         self.assertEqual([p["budget"] for p in self.game.s["players"]], [27, 26, 25])
+        self.assertEqual([p["score"] for p in self.game.s["players"]], [7, 6, 5])
         restored = Game(self.game.db)
         self.assertEqual([p["budget"] for p in restored.s["players"]], [27, 26, 25])
         restored.public_state(self.p1["token"])
         self.assertEqual([p["budget"] for p in restored.s["players"]], [27, 26, 25])
         restored.host_action("replay", {})
         self.assertEqual([p["budget"] for p in restored.s["players"]], [20, 20, 20])
+
+    def test_correcting_earned_sips_updates_available_budget(self):
+        self.game.host_action("correct_score", {"id": self.p1["id"], "score": 4})
+        player = self.game.s["players"][0]
+        self.assertEqual((player["score"], player["stats"]["sips_earned"], player["budget"]), (4, 4, 24))
+        player["budget"] = 2
+        with self.assertRaisesRegex(ValueError, "negatief"):
+            self.game.host_action("correct_score", {"id": self.p1["id"], "score": 0})
 
     def test_ten_player_sip_distribution(self):
         people = [self.p1, self.p2] + [self.game.join(self.game.s["room"], f"Aap {i}") for i in range(3, 11)]
@@ -122,11 +132,23 @@ class RulesTests(unittest.TestCase):
         migrated = Game(initial_state=old).s
         self.assertEqual(migrated["settings"]["budget"], 20)
         self.assertEqual(migrated["players"][0]["budget"], 11)
-        self.assertEqual(migrated["players"][0]["score"], 5)
+        self.assertEqual(migrated["players"][0]["score"], migrated["players"][0]["stats"]["sips_earned"])
         self.assertEqual(migrated["history"], old["history"])
         self.assertEqual(migrated["schedule"][0], "auction")
         self.assertEqual(migrated["schedule"][1], "perfect20")
         self.assertNotIn("rebus", migrated["schedule"][migrated["cursor"]:])
+
+    def test_old_competition_score_becomes_earned_sips_without_changing_budget(self):
+        state = default_state()
+        state["schema_version"] = 5
+        player = self.game.s["players"][0].copy()
+        player["budget"] = 37
+        player["score"] = 42
+        player["stats"] = {**player["stats"], "sips_earned": 12}
+        state["players"] = [player]
+        restored = Game(initial_state=state)
+        self.assertEqual(restored.s["players"][0]["score"], 12)
+        self.assertEqual(restored.s["players"][0]["budget"], 37)
 
     def test_auction_choice_has_no_extra_penalty(self):
         c = self.active("auction")
@@ -167,8 +189,8 @@ class RulesTests(unittest.TestCase):
         self.game.submit(self.p1["token"], c["id"], 20.013)
         self.game.submit(self.p2["token"], c["id"], 21.247)
         self.assertAlmostEqual(c["results"]["detail"][self.p1["id"]]["deviation"], .013)
-        self.assertEqual(self.game.s["players"][0]["score"], 10)
-        self.assertEqual(self.game.s["players"][1]["score"], 0)
+        self.assertEqual(self.game.s["players"][0]["score"], 7)
+        self.assertEqual(self.game.s["players"][1]["score"], 6)
 
     def test_shared_rank_points(self):
         ranks = position_points({"a": 4, "b": 4, "c": 2}, [10, 7, 5, 3, 1, 0])
@@ -177,7 +199,7 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(ranks["c"]["points"], 0)
 
     def test_equal_minigame_score_uses_millisecond_speed(self):
-        ranks = timed_positions({"a": 4, "b": 4, "c": 2}, {"a": 1200.5, "b": 1200.4, "c": 100}, [10, 7, 5, 3, 1, 0])
+        ranks = timed_positions({"a": 4, "b": 4, "c": 2}, {"a": 1200.5, "b": 1200.4, "c": 100})
         self.assertEqual([ranks[pid]["rank"] for pid in ("a", "b", "c")], [2, 1, 3])
         c = self.active("memory")
         c["started_at"] = now() - 21
@@ -204,7 +226,7 @@ class RulesTests(unittest.TestCase):
         c["started_at"] = now() - 21
         self.game.submit(self.p1["token"], c["id"], 20)
         self.game.submit(self.p2["token"], c["id"], 23)
-        self.assertEqual(self.game.s["players"][0]["score"], 10)
+        self.assertEqual(self.game.s["players"][0]["score"], 7)
         self.game.host_action("replay", {})
         self.assertEqual(self.game.s["players"][0]["score"], 0)
         self.assertEqual(len(self.game.s["history"]), 0)

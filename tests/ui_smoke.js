@@ -122,8 +122,8 @@ for(const screen of ['player','tv']) {
     else c.results={detail,ranks};
     if(kind!=='auction')c.results.sips={a:7,b:6};
     const html=app.renderResults(c,true);assert(html&&html.length>50,'Geen uitslag voor '+kind);rendered++;
-    if(kind!=='auction')assert(html.includes('+7 slokken')&&html.includes('20 →')&&html.includes('competitie'),'TV mist verdiende slokken, competitiepunten of nieuw budget');
-    if(kind!=='auction')assert(app.personalOutcome(c,p1).includes('+7 slokken')&&app.personalOutcome(c,p1).includes('competitiepunten'),'Telefoon mist persoonlijke beloning');
+    if(kind!=='auction')assert(html.includes('+7 slokken')&&html.includes('20 →')&&!html.includes('competitiepunten'),'TV mist verdiende slokken of toont oude competitiepunten');
+    if(kind!=='auction')assert(app.personalOutcome(c,p1).includes('+7 slokken')&&!app.personalOutcome(c,p1).includes('competitiepunten'),'Telefoon mist persoonlijke slokkenbeloning');
     if(kind==='auction')assert(html.includes('DE LUL')&&html.includes('HOOGSTE BOD')&&html.includes('betaald')&&html.includes('→'),'Auction toont laagste, hoogste of budgetverandering niet');
     if(kind==='auction'&&screen==='player'){
       app.setState({...mkState(c),me:'b'});
