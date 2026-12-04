@@ -143,7 +143,10 @@ for(const screen of ['player','tv']) {
     if(kind==='auction')assert(html.includes('DE LUL')&&html.includes('HOOGSTE BOD')&&html.includes('betaald')&&html.includes('→'),'Auction toont laagste, hoogste of budgetverandering niet');
     if(kind==='auction'&&screen==='player'){
       app.setState({...mkState(c),me:'b'});
-      assert(app.renderResults(c,false).includes('data-action="auction-choice-player"'),'Speler met de opdracht kan niet vrijwillig kiezen');
+      const playerAuction=app.renderResults(c,false);
+      assert(playerAuction.includes('data-action="auction-choice-player"'),'Speler met de opdracht kan niet kiezen');
+      assert(app.personalOutcome(c,p2).includes('Jij hebt het laagst geboden en moet de opdracht uitvoeren'),'Laagste bieder mist duidelijke persoonlijke uitslag');
+      assert(!playerAuction.includes('Vrijwillige keuze')&&!playerAuction.includes('aangeboden'),'Verouderde Auction-tekst staat nog op de speleruitslag');
     }
 
 

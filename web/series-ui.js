@@ -127,7 +127,7 @@ window.renderIntro = function(c) {
   const short={perfect20:'Stop de timer zo dicht mogelijk bij 20 seconden, zonder de timer te zien.',rebus:'Los binnen vijf minuten de rebus op. De snelste met het juiste antwoord wint.',higherlower:'Raad wie meer Instagram-volgers heeft en behaal de langste streak.',geo:'Bekijk het beeldmateriaal op de tv en raad waar het is opgenomen.',memory:'Onthoud zoveel mogelijk en beantwoord de vragen.',closest:'Schat het juiste antwoord. Degene die over alle vragen het beste presteert, wint.',minority:'Kies het antwoord waarvan jij denkt dat de minste Aapjes het kiezen.',reaction:'Druk zo snel mogelijk wanneer het scherm groen wordt.'};
   const title=c.kind==='auction'?`Auction ${c.auction_number||c.number} · ${esc(c.content.title||'De opdracht')}`:esc(state.kinds[c.kind]);
   const head=`<header class="intro-head"><span class="eyebrow">SPEL ${c.number}</span><h1>${title}</h1></header>`;
-  if(c.kind==='auction')return `${head}<section class="intro-simple auction-intro"><p>${esc(c.content.text)}</p><small>Bied geheim met slokken bier. Het laagste bod krijgt de opdracht aangeboden.</small></section>`;
+  if(c.kind==='auction')return `${head}<section class="intro-simple auction-intro"><p>${esc(c.content.text)}</p><small>Bied geheim met slokken bier. Het laagste bod moet de opdracht uitvoeren.</small></section>`;
   return `${head}<section class="intro-simple"><p>${esc(short[c.kind])}</p></section>`;
 };
 
@@ -170,8 +170,8 @@ function personalOutcome(c,me) {
   if(!r||r.skipped) return '';
   if(c.kind==='auction') {
     const paid=r.loser===me.id?0:r.bids[me.id]??0;
-    return feedbackBanner(null,r.loser===me.id?'De opdracht is aan jou aangeboden':`−${paid} slokken betaald`,
-      `Jouw bod: ${r.bids[me.id]??0} slokken · budget: ${me.budget+paid} → ${me.budget} slokken. Je kunt de opdracht altijd overslaan.`);
+    return feedbackBanner(null,r.loser===me.id?'Jij hebt het laagst geboden en moet de opdracht uitvoeren':`−${paid} slokken betaald`,
+      `Jouw bod: ${r.bids[me.id]??0} slokken · budget: ${me.budget+paid} → ${me.budget} slokken.`);
   }
   if(!d) return '';
   if(c.phase==='subresults') {
@@ -371,7 +371,7 @@ function renderControl() {
   else {action='<button class="btn full" disabled>Wacht op de uitslag…</button>';}
   const canFinish=c&&(['active','reveal_pending','tie_duel'].includes(c.phase)||(c.phase==='paused'&&['active','tie_duel'].includes(c.previous_phase)));
   const finishButton=c?`<button class="btn secondary small" data-host="finish_round" ${canFinish?'':'disabled title="Start eerst de speelronde"'}>${c.phase==='results'?'Ronde afgerond':'Ronde afronden'}</button>`:'';
-  const auctionChoice=c?.kind==='auction'&&c.phase==='results'?`<div class="card auction-choice"><div class="eyebrow">Vrijwillige opdrachtkeuze</div><p>${esc(nameOf(c.results.loser))} kiest zelf wat hij doet. Geen van deze keuzes geeft extra straf.</p><div class="button-row"><button class="btn secondary small" data-action="auction-choice" data-auction-choice="accept">Ik doe de opdracht</button><button class="btn secondary small" data-action="auction-choice" data-auction-choice="skip">Ik sla over</button></div></div>`:'';
+  const auctionChoice=c?.kind==='auction'&&c.phase==='results'?`<div class="card auction-choice"><div class="eyebrow">Opdracht</div><p>${esc(nameOf(c.results.loser))} heeft het laagst geboden en moet de opdracht uitvoeren.</p><div class="button-row"><button class="btn secondary small" data-action="auction-choice" data-auction-choice="accept">Opdracht gedaan</button><button class="btn secondary small" data-action="auction-choice" data-auction-choice="skip">Sla over</button></div></div>`:'';
   const extra=(awards?'<button class="btn secondary small" data-host="awards_reset">Sluit Award Show</button>':`${c?.phase==='results'?'<button class="btn secondary small" data-host="replay">Speel opnieuw</button>':''}${c&&['active','countdown','tie_duel'].includes(c.phase)?'<button class="btn secondary small" data-host="pause">Pauzeer</button>':''}${finishButton}${c&&c.phase!=='results'?'<button class="btn secondary small" data-host="skip">Sla spel over</button>':''}`)+'<button class="btn secondary small" data-action="test-sound">🔊 Test tv-geluid</button>'+(state.mode==='live'?'<button class="btn secondary small" data-action="open-christmas-confirm">Nieuwe kerstdinersessie · 20 slokken</button>':'');
   const playerToken=localStorage.getItem('aapjes-player-token');
   const playerPanel=playerToken?`<details id="control-player-panel" class="control-player"><summary>📱 Speel zelf mee op deze laptop</summary><p class="muted">Hier kun je als je aangemelde speler antwoorden. Klap dit dicht wanneer de tv gespiegeld wordt, zodat je keuze geheim blijft.</p><iframe id="control-player-frame" title="Jouw spelerpagina" src="/?screen=player&amp;room=${encodeURIComponent(state.room)}"></iframe></details>`:`<p class="muted">Wil je zelf meespelen? Open de spelerpagina op je telefoon en meld je aan met je eigen naam.</p>`;
@@ -513,7 +513,7 @@ function compactTVResults(c) {
     const sharedDeciders=c.content.decider_rule&&highestPlayers.length>1;
     const role=sharedDeciders?`<div class="tv-result-hero decider"><strong>👑 DE BEPALERS</strong><div class="tv-shared-avatars">${highestPlayers.map(p=>avatar(p,'small')).join('')}</div><b>${highestPlayers.map(p=>esc(p.name)).join(' · ')}</b><span>Gelijk hoogste bod: ${highest} slokken</span><small>Jullie bepalen samen. ${esc(c.content.decider_rule)}</small></div>`:decider?`<div class="tv-result-hero decider"><strong>👑 DE BEPALER</strong>${avatar(decider,'large')}<b>${esc(decider.name)}</b><span>Hoogste bod: ${highest} slokken</span><small>${esc(c.content.decider_rule)}</small></div>`:`<div class="tv-result-hero decider"><strong>👑 HOOGSTE BOD</strong><b>${highestPlayers.map(p=>esc(p.name)).join(' · ')}</b><span>${highest} slokken</span></div>`;
     const rows=players.sort((a,b)=>r.bids[a.id]-r.bids[b.id]||a.name.localeCompare(b.name)).map(p=>{const paid=p.id===r.loser?0:r.bids[p.id],duel=r.duel_ids?.includes(p.id)?` · ⚡ ${r.duel?.[p.id]==null?'geen tik':`${Math.round(r.duel[p.id])} ms`}`:'';return `<div class="tv-compact-row ${p.id===r.loser?'lowest':''} ${p.id===r.decider?'highest':''}">${avatar(p,'small')}<b>${esc(p.name)}</b><span>${r.bids[p.id]} geboden · −${paid} betaald${duel}</span><strong>🍺 ${p.budget+paid} → <b data-budget-from="${p.budget+paid}" data-budget-to="${p.budget}">${p.budget}</b></strong></div>`;}).join('');
-    return `${head}<div class="tv-result-heroes"><div class="tv-result-hero lowest"><strong>🙈 DE LUL · LAAGSTE BOD</strong>${avatar(loser,'large')}<b>${esc(loser.name)}</b><span>${r.bids[loser.id]} slokken · opdracht aangeboden</span></div>${role}</div><div class="tv-compact-task">${esc(c.content.text)}</div><div class="tv-compact-grid tv-auction-grid">${rows}</div><div class="tv-result-note">${r.duel_ids?.length?`⚡ Reactieduel tussen ${r.duel_ids.map(nameOf).map(esc).join(' en ')} · `:''}🍺 Virtuele slokken · opdrachten blijven vrijwillig.</div>`;
+    return `${head}<div class="tv-result-heroes"><div class="tv-result-hero lowest"><strong>🙈 DE LUL · LAAGSTE BOD</strong>${avatar(loser,'large')}<b>${esc(loser.name)}</b><span>${r.bids[loser.id]} slokken · moet de opdracht uitvoeren</span></div>${role}</div><div class="tv-compact-task">${esc(c.content.text)}</div><div class="tv-compact-grid tv-auction-grid">${rows}</div><div class="tv-result-note">${r.duel_ids?.length?`⚡ Reactieduel tussen ${r.duel_ids.map(nameOf).map(esc).join(' en ')} · `:''}🍺 Virtuele slokken.</div>`;
   }
   return renderFinalSipResults(c,true);
 }
@@ -536,10 +536,8 @@ window.renderResults = function(c,tv) {
   const x=c.content, lines=[];
   if(c.kind==='auction') {
     if(x.penalty_last||x.text) lines.push(`<p><strong>Opdracht voor ${esc(nameOf(c.results.loser))}:</strong> ${esc(x.penalty_last||x.text)}</p>`);
-    const choice={accept:'De speler kiest de opdracht.',alternative:'De speler kiest een andere uitvoering.',skip:'De speler slaat de opdracht over. Geen extra straf.'}[c.results.choice]||'De speler kiest zelf of hij de opdracht doet of overslaat.';
-    lines.push(`<p><strong>Vrijwillige keuze:</strong> ${choice}</p>`);
     if(c.results.duel_ids?.length) lines.push(`<p><strong>Reactieduel bij gelijk laagste bod:</strong> ${c.results.duel_ids.map(nameOf).map(esc).join(' · ')}</p>`);
-    lines.push(`<div class="result-list">${[...state.players].sort((a,b)=>a.budget-b.budget).map(p=>playerLine(p,`🍺 ${p.budget} slokken over`,`Bod: ${c.results.bids[p.id]} · ${p.id===c.results.loser?'opdracht aangeboden':'bod betaald'}`)).join('')}</div>`);
+    lines.push(`<div class="result-list">${[...state.players].sort((a,b)=>a.budget-b.budget).map(p=>playerLine(p,`🍺 ${p.budget} slokken over`,`Bod: ${c.results.bids[p.id]} · ${p.id===c.results.loser?'moet de opdracht uitvoeren':'bod betaald'}`)).join('')}</div>`);
   } else if(c.results.ranks) {
     const ranks=Object.entries(c.results.ranks);
     for(const [rank,field,label] of [[1,'reward_first','Winnaar'],[2,'reward_second','Tweede plaats'],[3,'reward_third','Derde plaats']]) {
@@ -552,7 +550,7 @@ window.renderResults = function(c,tv) {
   }
 
   const sipRows=c.kind==='auction'||!c.results.sips?'':`<section class="card wine sip-results"><div class="eyebrow center">Feestelijk beloningsmoment</div><h2 class="section-title center">🍺 Slokken verdiend</h2><div class="result-list">${sortedByRanks(c.results.ranks).map(p=>{const earned=c.results.sips[p.id]||0,rank=c.results.ranks[p.id].rank;return `<div class="sip-result-row"><span class="rank">#${rank||'—'}</span>${avatar(p,'small')}<b>${esc(p.name)}</b><strong class="sip-gain">+${earned} SLOKKEN 🍺</strong><span class="sip-budget">${p.budget-earned} → <b data-budget-from="${p.budget-earned}" data-budget-to="${p.budget}">${p.budget}</b> slokken</span></div>`;}).join('')}</div><p class="muted center">De host start de volgende Auction wanneer iedereen de uitslag heeft gezien.</p></section>`;
-  const playerChoice=c.kind==='auction'&&!tv&&state.me===c.results.loser?`<section class="card wine center"><h2 class="section-title">Jouw vrijwillige keuze</h2><p>Je kiest zelf of je de opdracht doet of overslaat. Overslaan kost geen extra slokken.</p><div class="button-row"><button class="btn secondary" data-action="auction-choice-player" data-auction-choice="accept">Ik doe de opdracht</button><button class="btn secondary" data-action="auction-choice-player" data-auction-choice="skip">Ik sla over</button></div></section>`:'';
+  const playerChoice=c.kind==='auction'&&!tv&&state.me===c.results.loser?`<section class="card wine center"><div class="button-row"><button class="btn secondary" data-action="auction-choice-player" data-auction-choice="accept">Opdracht gedaan</button><button class="btn secondary" data-action="auction-choice-player" data-auction-choice="skip">Ik sla over</button></div></section>`:'';
   return html+sipRows+(lines.length?`<section class="card wine"><h2 class="section-title">Beloningen en opdrachten</h2>${lines.join('')}</section>`:'')+playerChoice;
 };
 window.chooseSource = async function(field) {
