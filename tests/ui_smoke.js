@@ -124,6 +124,10 @@ for(const screen of ['player','tv']) {
     const html=app.renderResults(c,true);assert(html&&html.length>50,'Geen uitslag voor '+kind);rendered++;
     if(kind!=='auction')assert(html.includes('final-sips')&&html.includes('data-budget-from="20"')&&html.includes('data-budget-to="27"')&&html.includes('+7')&&!/competitiepunten|spelpunten|40 spelpunten/.test(html),'Uniforme slokkenuitslag ontbreekt');
     if(kind!=='auction')assert(app.personalOutcome(c,p1)===''&&app.renderResults(c,false).includes('final-sips'),'Telefoon toont geen uniforme slokkenuitslag');
+    if(kind!=='auction')assert(html.includes('>Prestatie</span>')&&!app.renderResults(c,false).includes('>Prestatie</span>'),'Prestatiekolom hoort alleen op tv');
+    if(kind==='perfect20')assert(html.includes('20,140 sec')&&html.includes('afwijking 0,140 sec'),'Perfect 20 mist exacte tijd en afwijking');
+    if(kind==='reaction')assert(html.includes('250 ms'),'Reaction Battle mist reactietijd');
+    if(kind==='geo')assert(html.includes('Totaal 10,00 km')&&html.includes('1: 10,00 km'),'GeoGuessr mist rondeafstand of totale afstand');
     if(kind==='auction')assert(html.includes('DE LUL')&&html.includes('HOOGSTE BOD')&&html.includes('betaald')&&html.includes('→'),'Auction toont laagste, hoogste of budgetverandering niet');
     if(kind==='auction'&&screen==='player'){
       app.setState({...mkState(c),me:'b'});

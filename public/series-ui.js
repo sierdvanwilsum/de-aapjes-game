@@ -460,15 +460,27 @@ function animateSipRewards() {
     requestAnimationFrame(frame);
   });
 }
-function renderFinalSipResults(c) {
+function finalPerformance(c,p) {
+  const d=c.results.detail?.[p.id]||{};
+  if(c.kind==='perfect20')return d.answer==null?'Time-out':`${seconds(d.answer)} · afwijking ${seconds(d.deviation)}`;
+  if(c.kind==='reaction')return d.false?'Valse start':d.ms==null?'Geen reactie':`${Number(d.ms).toLocaleString('nl-NL',{maximumFractionDigits:3})} ms`;
+  if(c.kind==='rebus')return d.seconds==null?'Niet opgelost':`Goed na ${seconds(d.seconds)} · ${d.attempts?.length||1} poging(en)`;
+  if(c.kind==='memory')return `${d.count??0} van ${d.total||19} goed`;
+  if(c.kind==='higherlower')return `${d.correct??0} goed · hoogste streak ${d.best_streak??0}`;
+  if(c.kind==='closest')return (d.answers||[]).map((answer,index)=>`<span>V${index+1}: ${answer.answer==null?'—':Number(answer.answer).toLocaleString('nl-NL')} · ±${answer.deviation==null?'—':Number(answer.deviation).toLocaleString('nl-NL')}</span>`).join('');
+  if(c.kind==='minority')return `${d.points??0} van ${c.series_total} keer minderheid`;
+  if(c.kind==='geo')return `<b>Totaal ${distance(d.total_km)}</b>${(d.distances||[]).map((km,index)=>`<span>${index+1}: ${distance(km)}</span>`).join('')}`;
+  return '';
+}
+function renderFinalSipResults(c,tv=false) {
   const ranked=[...state.players].sort((a,b)=>(c.results.ranks?.[a.id]?.rank??999)-(c.results.ranks?.[b.id]?.rank??999));
   const rows=ranked.map(p=>{
     const rank=c.results.ranks?.[p.id]?.rank, earned=c.results.sips?.[p.id];
     const before=earned==null?p.budget:p.budget-earned;
     const budget=earned==null?`${p.budget}`:`<b data-budget-from="${before}" data-budget-to="${p.budget}">${p.budget}</b>`;
-    return `<div class="final-sips-row ${rank===1?'is-winner':''}" role="row"><span class="final-rank" role="cell">${rank===1?'🥇':rank===2?'🥈':rank===3?'🥉':`${rank??'—'}.`}</span><span class="final-player" role="cell">${avatar(p,'small')}<b>${esc(p.name)}</b></span><strong class="final-earned" role="cell">${earned==null?'—':earned?`+${earned}`:'0'} <span aria-label="slokken">🍺</span></strong><strong class="final-budget" role="cell">${budget} <span aria-label="slokken">🍺</span></strong></div>`;
+    return `<div class="final-sips-row ${rank===1?'is-winner':''}" role="row"><span class="final-rank" role="cell">${rank===1?'🥇':rank===2?'🥈':rank===3?'🥉':`${rank??'—'}.`}</span><span class="final-player" role="cell">${avatar(p,'small')}<b>${esc(p.name)}</b></span>${tv?`<span class="final-metric ${c.kind==='geo'||c.kind==='closest'?'final-metric-series':''}" role="cell">${finalPerformance(c,p)}</span>`:''}<strong class="final-earned" role="cell">${earned==null?'—':earned?`+${earned}`:'0'} <span aria-label="slokken">🍺</span></strong><strong class="final-budget" role="cell">${budget} <span aria-label="slokken">🍺</span></strong></div>`;
   }).join('');
-  return `<section class="final-sips" aria-label="Einduitslag ${esc(state.kinds[c.kind])}"><header class="final-sips-title"><span class="eyebrow">EINDUITSLAG</span><h2>🏆 ${esc(state.kinds[c.kind])}</h2></header><div class="final-sips-table" role="table"><div class="final-sips-columns" role="row"><span role="columnheader">Positie</span><span role="columnheader">Aapje</span><span role="columnheader">Verdiend</span><span role="columnheader">Budget</span></div>${rows}</div></section>`;
+  return `<section class="final-sips ${tv?'has-performance':''} ${c.kind==='geo'?'is-geo':''}" aria-label="Einduitslag ${esc(state.kinds[c.kind])}"><header class="final-sips-title"><span class="eyebrow">EINDUITSLAG</span><h2>🏆 ${esc(state.kinds[c.kind])}</h2></header><div class="final-sips-table" role="table"><div class="final-sips-columns" role="row"><span role="columnheader">Positie</span><span role="columnheader">Aapje</span>${tv?'<span role="columnheader">Prestatie</span>':''}<span role="columnheader">Verdiend</span><span role="columnheader">Budget</span></div>${rows}</div></section>`;
 }
 function renderTVSubresults(c) {
   const r=c.results, step=c.step_index+1;
@@ -502,7 +514,7 @@ function compactTVResults(c) {
     const rows=players.sort((a,b)=>r.bids[a.id]-r.bids[b.id]||a.name.localeCompare(b.name)).map(p=>{const paid=p.id===r.loser?0:r.bids[p.id];return `<div class="tv-compact-row ${p.id===r.loser?'lowest':''} ${p.id===r.decider?'highest':''}">${avatar(p,'small')}<b>${esc(p.name)}</b><span>${r.bids[p.id]} geboden · −${paid} betaald</span><strong>🍺 ${p.budget+paid} → <b data-budget-from="${p.budget+paid}" data-budget-to="${p.budget}">${p.budget}</b></strong></div>`;}).join('');
     return `${head}<div class="tv-result-heroes"><div class="tv-result-hero lowest"><strong>🙈 DE LUL · LAAGSTE BOD</strong>${avatar(loser,'large')}<b>${esc(loser.name)}</b><span>${r.bids[loser.id]} slokken · opdracht aangeboden</span></div>${role}</div><div class="tv-compact-task">${esc(c.content.text)}</div><div class="tv-compact-grid tv-auction-grid">${rows}</div><div class="tv-result-note">${r.lottery_ids?.length?`🎲 Loting tussen ${r.lottery_ids.map(nameOf).map(esc).join(' en ')} · `:''}${r.highest_ids?.length>1&&decider?'🎲 Hoogste bod geloot · ':''}🍺 Virtuele slokken · opdrachten blijven vrijwillig.</div>`;
   }
-  return renderFinalSipResults(c);
+  return renderFinalSipResults(c,true);
 }
 const previousRewardResults = window.renderResults;
 const previousPersonalOutcome = window.personalOutcome;
@@ -516,7 +528,7 @@ window.personalOutcome = function(c,me) {
 };
 window.renderResults = function(c,tv) {
   if(tv&&c.phase==='subresults'&&c.results&&['geo','closest','minority','higherlower'].includes(c.kind))return renderTVSubresults(c);
-  if(c.phase==='results'&&c.results&&!c.results.skipped&&c.kind!=='auction')return renderFinalSipResults(c);
+  if(c.phase==='results'&&c.results&&!c.results.skipped&&c.kind!=='auction')return renderFinalSipResults(c,tv);
   if(tv&&c.phase==='results'&&c.results&&!c.results.skipped)return compactTVResults(c);
   const html=previousRewardResults(c,tv);
   if(c.phase!=='results'||!c.results||c.results.skipped) return html;
