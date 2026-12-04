@@ -73,7 +73,7 @@ for(const screen of ['player','tv']) {
       assert(app.renderCountdown(c).includes('data-countdown'),'Perfect 20 mist gezamenlijke countdown');
       assert(!app.renderTVActive(c).includes('data-timer'),'TV toont verborgen klok');
     }
-    if(kind==='auction') assert(app.renderActive(c,p1).includes('Hoeveel slokken bied jij?'),'Auction mist slokkenvraag');
+    if(kind==='auction') {const auctionIntro=app.renderIntro(c),auctionPlay=app.renderActive(c,p1);assert(auctionIntro.includes('intro-head')&&!auctionIntro.includes('SPELREGELS')&&!auctionIntro.includes('competitiepunten'),'Auction-uitleg is niet compact');assert(auctionPlay.includes('Je biedt met slokken bier')&&auctionPlay.includes('Je hebt nog 27 slokken')&&!auctionPlay.includes('Alternatief:'),'Auction biedt niet duidelijk met slokken bier');}
     if(kind==='reaction') assert(app.renderTVActive(c).includes('reaction-tv'),'Reaction-spanning ontbreekt op tv');
     if(kind==='memory') {
       assert(app.renderActive(c,p1).includes('placeholder="Vul hier je antwoorden in..."'),'Memory placeholder fout');
