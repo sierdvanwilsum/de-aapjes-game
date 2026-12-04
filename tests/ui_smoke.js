@@ -29,6 +29,18 @@ assert(lobbyRenders===2,'Nieuwe kamer met lagere revisie moet zichtbaar worden')
 const controlGeo=makeApp('control');
 controlGeo.setState({...mkState(null),mode:'live'});
 assert(controlGeo.renderControl().includes('Nieuwe kerstdinersessie · 20 slokken'),'Host mist nieuwe definitieve sessie vanuit live modus');
+const auctionTie={id:'auction-tie',kind:'auction',number:1,content:{text:'Testopdracht',decider_rule:'Kies samen de opdracht.'},phase:'tie_reveal',submissions:{a:0,b:0},tie_ids:['a','b'],duel:{},results:null};
+controlGeo.setState(mkState(auctionTie));
+assert(controlGeo.renderControl().includes('beslissingsduel'),'Host mist het reactieduel na een gelijk laagste bod');
+auctionTie.phase='tie_prepare';auctionTie.prepare_until=Date.now()/1000-1;
+assert(controlGeo.renderControl().includes('Start beslissingsduel'),'Host kan de groene knop niet starten');
+const auctionPhone=makeApp('player');auctionTie.phase='tie_duel';auctionTie.go_at=Date.now()/1000+3;auctionTie.ends_at=auctionTie.go_at+7;auctionTie.duel_count=0;
+auctionPhone.setState(mkState(auctionTie));
+assert(auctionPhone.renderPlayer().includes('data-action="duel"'),'Speler met gelijk laagste bod mist de groene knop');
+auctionTie.phase='results';auctionTie.results={bids:{a:0,b:0},loser:'a',duel:{a:350,b:220},duel_ids:['a','b'],highest_ids:['a','b'],decider:null,choice:null};
+controlGeo.setState(mkState(auctionTie));
+const auctionTieResult=controlGeo.renderControl();
+assert(auctionTieResult.includes('DE BEPALERS')&&auctionTieResult.includes('Jullie bepalen samen')&&auctionTieResult.includes('Reactieduel')&&auctionTieResult.includes('350 ms')&&!auctionTieResult.includes('Loting'),'Gelijkspel moet reactietijden en gezamenlijke beslissers tonen');
 const localRound={id:'local-geo',kind:'geo',number:1,content:{...sample.catalog.geo[0],local_file:'Videos geoguesser /locatie.mp4'},phase:'preview',step_index:0,series_total:7};
 controlGeo.setState(mkState(localRound));
 assert(controlGeo.renderControl().includes('Selecteer lokale mediamap'),'Host mist lokale mapselectie');

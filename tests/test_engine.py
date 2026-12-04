@@ -47,17 +47,46 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(restored.s["room"], game.s["room"])
         self.assertEqual(restored.s["revision"], game.s["revision"])
 
-    def test_equal_lowest_bids_use_lottery(self):
+    def test_equal_lowest_bids_start_reaction_duel(self):
         third = self.game.join(self.game.s["room"], "Aap Drie")
         c = self.active("auction")
         self.game.submit(self.p1["token"], c["id"], 0)
         self.game.submit(self.p2["token"], c["id"], 0)
         self.game.submit(third["token"], c["id"], 20)
+        self.assertEqual(c["phase"], "tie_reveal")
+        self.assertEqual(set(c["tie_ids"]), {self.p1["id"], self.p2["id"]})
+        self.assertEqual(self.game.s["players"][2]["budget"], 20)
+        self.game.advance()
+        self.assertEqual(c["phase"], "tie_prepare")
+        c["prepare_until"] = now() - 1
+        self.game.host_action("start_duel", {})
+        self.assertEqual(c["phase"], "tie_duel")
+        c["go_at"] = now() - 0.1
+        c["ends_at"] = now() + 6
+        self.game.submit(self.p1["token"], c["id"], 220)
+        self.game.submit(self.p2["token"], c["id"], 410)
         self.assertEqual(c["phase"], "results")
-        self.assertEqual(set(c["results"]["lottery_ids"]), {self.p1["id"], self.p2["id"]})
-        self.assertIn(c["results"]["loser"], c["results"]["lottery_ids"])
+        self.assertEqual(c["results"]["loser"], self.p2["id"])
+        self.assertEqual(c["results"]["duel"], {self.p1["id"]: 220, self.p2["id"]: 410})
+        self.assertEqual(set(c["results"]["duel_ids"]), set(c["tie_ids"]))
         self.assertEqual(sum(p["stats"]["auctions"] for p in self.game.s["players"]), 1)
         self.assertEqual(self.game.s["players"][2]["budget"], 0)
+
+    def test_all_zero_bids_require_duel_and_missing_tap_loses(self):
+        c = self.active("auction")
+        self.game.submit(self.p1["token"], c["id"], 0)
+        self.game.submit(self.p2["token"], c["id"], 0)
+        self.assertEqual(c["phase"], "tie_reveal")
+        self.game.advance()
+        c["prepare_until"] = now() - 1
+        self.game.host_action("start_duel", {})
+        c["go_at"] = now() - 0.1
+        c["ends_at"] = now() + 6
+        self.game.submit(self.p1["token"], c["id"], 300)
+        c["ends_at"] = now() - 1
+        self.game.tick()
+        self.assertEqual(c["results"]["loser"], self.p2["id"])
+        self.assertEqual([p["budget"] for p in self.game.s["players"]], [20, 20])
 
     def test_christmas_session_keeps_content_and_removes_test_results(self):
         catalog = self.game.s["catalog"]
@@ -236,7 +265,7 @@ class RulesTests(unittest.TestCase):
         self.game.submit(self.p1["token"], c["id"], 1)
         self.game.submit(self.p2["token"], c["id"], 8)
         self.game.submit(third["token"], c["id"], 8)
-        self.assertIn(c["results"]["decider"], {self.p2["id"], third["id"]})
+        self.assertIsNone(c["results"]["decider"])
         self.assertEqual(set(c["results"]["highest_ids"]), {self.p2["id"], third["id"]})
         self.assertEqual(c["results"]["loser"], self.p1["id"])
 

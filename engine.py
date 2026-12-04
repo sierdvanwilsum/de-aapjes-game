@@ -574,6 +574,11 @@ class Game:
                         self._finalize(c)
                     changed = True
             elif c["phase"] == "tie_duel":
+                if now() >= c["go_at"] + 0.6:
+                    for p in self.s["players"]:
+                        if p["bot"] and p["id"] in c["tie_ids"] and p["id"] not in c["duel"]:
+                            c["duel"][p["id"]] = random.randint(180, 600)
+                            changed = True
                 if now() >= c["ends_at"] or len(c["duel"]) == len(c["tie_ids"]):
                     self._finish_auction(c)
                     changed = True
@@ -730,7 +735,12 @@ class Game:
                 bids.setdefault(p["id"], 0)
             low = min(bids.values())
             tied = [pid for pid, bid in bids.items() if bid == low]
-            self._finish_auction(c, random.choice(tied), tied if len(tied) > 1 else [])
+            if len(tied) > 1:
+                c["tie_ids"] = tied
+                c["phase"] = "tie_reveal"
+                c["ends_at"] = None
+            else:
+                self._finish_auction(c, tied[0])
             return
         if c["kind"] in SERIES_KINDS:
             self._finalize_series_step(c)
@@ -918,7 +928,7 @@ class Game:
                         "rounds": copy.deepcopy(c["rounds"])}
         self._complete(c)
 
-    def _finish_auction(self, c, loser_id=None, lottery_ids=None):
+    def _finish_auction(self, c, loser_id=None):
         if loser_id is None:
             # Slowest valid tap loses; a missing tap loses to any valid tap.
             slowest = max(c["duel"].get(pid, float("inf")) for pid in c["tie_ids"])
@@ -927,8 +937,8 @@ class Game:
         highest = max(c["submissions"].values())
         highest_ids = [pid for pid, bid in c["submissions"].items() if bid == highest]
         c["results"] = {"bids": c["submissions"].copy(), "loser": loser_id, "duel": c["duel"].copy(),
-                        "lottery_ids": lottery_ids or [], "auction_winners": sorted(auction_winner_ids(c["submissions"], loser_id)),
-                        "highest_ids": highest_ids, "decider": random.choice(highest_ids) if c["content"].get("decider_rule") else None,
+                        "duel_ids": c["tie_ids"][:], "auction_winners": sorted(auction_winner_ids(c["submissions"], loser_id)),
+                        "highest_ids": highest_ids, "decider": highest_ids[0] if len(highest_ids) == 1 and c["content"].get("decider_rule") else None,
                         "choice": None}
         self._complete(c)
 
