@@ -97,10 +97,10 @@ fieldDefs.geo = [
 ];
 for(const kind of Object.keys(fieldDefs)) fieldDefs[kind].push(
   ['reward_first','Beloning winnaar','textarea'],
-  ['reward_second','Beloning tweede plaats (optioneel)','textarea'],
-  ['reward_third','Beloning derde plaats (optioneel)','textarea'],
+  ['reward_second','Beloning tweede plaats','textarea'],
+  ['reward_third','Beloning derde plaats','textarea'],
   ['penalty_last','Straf of challenge verliezer','textarea'],
-  ['other_consequences','Andere consequenties / alcoholvrij alternatief','textarea']
+  ['other_consequences','Andere consequenties','textarea']
 );
 rules.perfect20 = 'Stop de verborgen klok zo dicht mogelijk bij 20 seconden. Er verschijnt geen lopende tijd. Na 35 seconden volgt een time-out.';
 rules.rebus = 'Je hebt maximaal vijf minuten. Probeer zo vaak je wilt; de eerste juiste oplossing wint. Hoofdletters, spaties en # tellen niet mee. De spelling van alle woorden moet kloppen.';
@@ -119,7 +119,7 @@ const gameGoals = {
 };
 const sipRewards=[7,6,5,4,3,3,2,1,0,0];
 function sipRewardGuide() {
-  return `<div class="sip-reward-guide">${(state?.sip_rewards||sipRewards).map((amount,index)=>`<span><b>${index+1}e</b> +${amount} 🍺</span>`).join('')}</div><p class="muted">Virtuele slokken om bij de volgende Auction mee te bieden. Alcoholvrij is gelijkwaardig; deelname blijft vrijwillig.</p>`;
+  return `<div class="sip-reward-guide">${(state?.sip_rewards||sipRewards).map((amount,index)=>`<span><b>${index+1}e</b> +${amount} 🍺</span>`).join('')}</div>`;
 }
 rules.higherlower='Iedereen krijgt dezelfde vergelijking en heeft 25 seconden om hoger of lager te kiezen. De langste streak wint.';
 rules.closest='Vier schatvragen vormen samen één spel. Per vraag zie je de afwijking en krijg je vraagpunten voor je positie. De host start de volgende vraag. Pas het gezamenlijke eindklassement levert slokken op.';
@@ -295,7 +295,7 @@ function renderSeriesSubresults(c) {
     const standings=Object.entries(r.standings).sort((a,b)=>b[1].correct-a[1].correct||b[1].best_streak-a[1].best_streak);
     const groups=[['✅ GOED',state.players.filter(p=>r.detail[p.id]?.guess!=null&&r.detail[p.id].correct),'hl-good'],['❌ FOUT',state.players.filter(p=>r.detail[p.id]?.guess!=null&&!r.detail[p.id].correct),'hl-wrong'],['⏳ GEEN ANTWOORD',state.players.filter(p=>r.detail[p.id]?.guess==null),'hl-missing']].filter(([,people])=>people.length);
     const verdict=`<div class="hl-verdict-grid">${groups.map(([label,people,cls])=>`<div class="card ${cls}"><h2>${label}</h2><div class="hl-verdict-people">${people.map(p=>`<span>${avatar(p,'small')}<b>${esc(p.name)}</b></span>`).join('')}</div></div>`).join('')}</div>`;
-    body=`${verdict}<div class="card wine center"><div class="eyebrow">Het antwoord</div>${renderVersus(c.content,true)}<p class="gold">Verschil: ${Number(c.content.difficulty_gap).toLocaleString('nl-NL')} volgers</p>${c.content.second.source_image?`<details class="source-detail"><summary>Bekijk het originele screenshot na de onthulling</summary><img src="${esc(c.content.second.source_image)}" alt="Instagram-screenshot van ${esc(accountName(c.content.second))}"></details>`:''}</div><h2 class="section-title center">Tussenstand na vraag ${step}</h2><div class="result-list">${standings.map(([id,t],i)=>playerLine(playerOf(id),`✅ ${t.correct} goed`,`❌ ${t.wrong} fout · 🔥 ${t.best_streak} hoogste streak · deze vraag: ${r.detail[id].guess?esc(r.detail[id].guess):'geen antwoord'} · ${r.detail[id].guess==null?'GEEN ANTWOORD':r.detail[id].correct?'GOED ✓':'FOUT ✗'}`,`#${i+1}`)).join('')}</div>`;
+    body=`${verdict}<div class="card wine center"><div class="eyebrow">Het antwoord</div>${renderVersus(c.content,true)}<p class="gold">Verschil: ${Number(c.content.difficulty_gap).toLocaleString('nl-NL')} volgers</p></div><h2 class="section-title center">Tussenstand na vraag ${step}</h2><div class="result-list">${standings.map(([id,t],i)=>playerLine(playerOf(id),`✅ ${t.correct} goed`,`❌ ${t.wrong} fout · 🔥 ${t.best_streak} hoogste streak · deze vraag: ${r.detail[id].guess?esc(r.detail[id].guess):'geen antwoord'} · ${r.detail[id].guess==null?'GEEN ANTWOORD':r.detail[id].correct?'GOED ✓':'FOUT ✗'}`,`#${i+1}`)).join('')}</div>`;
   } else if(c.kind==='minority') {
     body=`<p class="prompt small-prompt">${esc(c.content.question)}</p>${minorityPair(c.content)}<div class="grid">${[0,1].map(index=>`<div class="card span-6 center ${r.minority===index?'minority-winner':''}"><div class="big-number">${r.counts[index]}</div><h3>${esc(c.content.options[index])}</h3><div class="lobby-people">${r.groups[index].map(id=>`<div class="player-bubble">${avatar(playerOf(id),'small')}<b>${esc(nameOf(id))}</b></div>`).join('')}</div></div>`).join('')}</div><p class="center gold">${r.minority==null?'Geen minderheid: deze vraag heeft geen winnaar.':'De minderheid wint deze vraag.'}</p><div class="result-list">${Object.entries(r.standings).sort((a,b)=>b[1]-a[1]).map(([id,total],i)=>playerLine(playerOf(id),`${total} keer minderheid`,`${r.minority==null?'Geen winnaar':r.detail[id].earned?'GOED ✓':'FOUT ✗'}`,`#${i+1}`)).join('')}</div>`;
   } else if(c.kind==='closest') {
@@ -394,7 +394,7 @@ function renderControl() {
   else {action='<button class="btn full" disabled>Wacht op de uitslag…</button>';}
   const canFinish=c&&(['active','reveal_pending','tie_duel'].includes(c.phase)||(c.phase==='paused'&&['active','tie_duel'].includes(c.previous_phase)));
   const finishButton=c?`<button class="btn secondary small" data-host="finish_round" ${canFinish?'':'disabled title="Start eerst de speelronde"'}>${c.phase==='results'?'Ronde afgerond':'Ronde afronden'}</button>`:'';
-  const auctionChoice=c?.kind==='auction'&&c.phase==='results'&&c.results?.loser&&!c.content.singalong?`<div class="card auction-choice"><div class="eyebrow">Opdracht</div><p>${esc(nameOf(c.results.loser))} heeft het laagst geboden en moet de opdracht uitvoeren.</p><div class="button-row"><button class="btn secondary small" data-action="auction-choice" data-auction-choice="accept">Opdracht gedaan</button><button class="btn secondary small" data-action="auction-choice" data-auction-choice="skip">Sla over</button></div></div>`:'';
+  const auctionChoice=c?.kind==='auction'&&c.phase==='results'&&c.results?.loser&&!c.content.singalong?`<div class="card auction-choice"><div class="eyebrow">Opdracht</div><p>${esc(nameOf(c.results.loser))} heeft het laagst geboden en moet de opdracht uitvoeren.</p><div class="button-row"><button class="btn secondary small" data-action="auction-choice" data-auction-choice="accept">Opdracht gedaan</button></div></div>`:'';
   const extra=(awards?'<button class="btn secondary small" data-host="awards_reset">Sluit Award Show</button>':`${c?.phase==='results'?'<button class="btn secondary small" data-host="replay">Speel opnieuw</button>':''}${c&&['active','countdown','tie_duel'].includes(c.phase)?'<button class="btn secondary small" data-host="pause">Pauzeer</button>':''}${finishButton}${c&&c.phase!=='results'?'<button class="btn secondary small" data-host="skip">Sla spel over</button>':''}`)+'<button class="btn secondary small" data-action="test-sound">🔊 Test tv-geluid</button>';
   const playerToken=localStorage.getItem('aapjes-player-token');
   const playerPanel=playerToken?`<details id="control-player-panel" class="control-player"><summary>📱 Speel zelf mee op deze laptop</summary><p class="muted">Hier kun je als je aangemelde speler antwoorden. Klap dit dicht wanneer de tv gespiegeld wordt, zodat je keuze geheim blijft.</p><iframe id="control-player-frame" title="Jouw spelerpagina" src="/?screen=player&amp;room=${encodeURIComponent(state.room)}"></iframe></details>`:`<p class="muted">Wil je zelf meespelen? Open de spelerpagina op je telefoon en meld je aan met je eigen naam.</p>`;
@@ -489,30 +489,56 @@ function animateSipRewards() {
     requestAnimationFrame(frame);
   });
 }
-function finalPerformance(c,p) {
-  const d=c.results.detail?.[p.id]||{};
-  if(c.kind==='perfect20')return d.answer==null?'Time-out':`${seconds(d.answer)} · afwijking ${seconds(d.deviation)}`;
-  if(c.kind==='reaction')return d.false?'Valse start':d.ms==null?'Geen reactie':`${Number(d.ms).toLocaleString('nl-NL',{maximumFractionDigits:3})} ms`;
-  if(c.kind==='rebus')return d.seconds==null?'Niet opgelost':`Goed na ${seconds(d.seconds)} · ${d.attempts?.length||1} poging(en)`;
-  if(c.kind==='memory')return `${d.count??0} van ${d.total||19} goed`;
-  if(c.kind==='higherlower')return `${d.correct??0} goed · hoogste streak ${d.best_streak??0}`;
-  if(c.kind==='closest')return (d.answers||[]).map((answer,index)=>`<span>V${index+1}: ${answer.answer==null?'—':Number(answer.answer).toLocaleString('nl-NL')} · ±${answer.deviation==null?'—':Number(answer.deviation).toLocaleString('nl-NL')}</span>`).join('');
-  if(c.kind==='minority')return `${d.points??0} van ${c.series_total} keer minderheid`;
-  if(c.kind==='geo')return `<b>Totaal ${distance(d.total_km)}</b>${(d.distances||[]).map((km,index)=>`<span>${index+1}: ${distance(km)}</span>`).join('')}`;
-  return '';
+function finalPerformance(c, d) {
+  switch(c.kind){
+    case 'reaction':
+      return d.false?'Valse start':d.ms==null?'Geen reactie':`${Number(d.ms).toLocaleString('nl-NL',{maximumFractionDigits:3})} ms`;
+    case 'rebus': {
+      const last=d.attempts?.at(-1);
+      const answer=d.answer??last?.value;
+      if(answer==null)return 'Geen antwoord';
+      return `<span class="rebus-answer">${esc(answer)}</span><strong class="${d.answer!=null||last?.correct?'result-good':'result-wrong'}">${d.answer!=null||last?.correct?'Goed':'Fout'} · ${seconds(d.seconds??last?.elapsed)}</strong>`;
+    }
+    case 'memory': {
+      const seen=new Set();
+      const responses=(d.responses||[]).filter(response=>{
+        const key=(response.matched||response.value).trim().toLowerCase();
+        if(seen.has(key))return false;
+        seen.add(key);
+        return true;
+      });
+      return `<b>${d.count??0}/${d.total||19} goed</b> ${responses.map(response=>`<span class="${response.correct?'result-good':'result-wrong'}">${response.correct?'✓':'×'} ${esc(response.value)}</span>`).join(' · ')}`;
+    }
+    case 'higherlower':
+      return `<b>${d.correct??0} goed · reeks ${d.best_streak??0}</b> ${(d.answers||[]).map((answer,index)=>`<span class="${answer.correct?'result-good':'result-wrong'}">${index+1}: ${answer.guess==='higher'?'H':answer.guess==='lower'?'L':'—'}${answer.guess==null?'':answer.correct?' ✓':' ×'}</span>`).join(' · ')}`;
+    case 'closest':
+      return (d.answers||[]).map((answer,index)=>`<span>V${index+1}: ${answer.answer==null?'—':Number(answer.answer).toLocaleString('nl-NL')} · ±${answer.deviation==null?'—':Number(answer.deviation).toLocaleString('nl-NL')}</span>`).join('');
+    case 'minority':
+      return `<b>${d.points??0}× minderheid</b> ${(d.answers||[]).map((answer,index)=>`<span>${index+1}: ${answer.answer==null?'—':esc(c.results.rounds?.[index]?.content?.options?.[answer.answer]??(answer.answer===0?'A':'B'))}${answer.earned?' ✓':''}</span>`).join(' · ')}`;
+    case 'geo':
+      return `<b>Totaal ${distance(d.total_km)}</b>${(d.distances||[]).map((km,index)=>`<span>${index+1}: ${distance(km)}</span>`).join('')}`;
+    default:
+      return '';
+  }
 }
-function renderFinalSipResults(c,tv=false,compact=false) {
-  const perfect20=!compact&&c.kind==='perfect20', showPerformance=tv&&['perfect20','geo','reaction'].includes(c.kind);
+function renderFinalSipResults(c,tv=false) {
+  const perfect20=c.kind==='perfect20';
+  const heading={rebus:'Antwoord · goed/fout · tijd',memory:'Antwoorden',higherlower:'Reeks en keuzes',closest:'Schatting en afwijking',minority:'Keuzes',geo:'Afstanden'}[c.kind]||'Reactietijd';
   const ranked=[...state.players].sort((a,b)=>(c.results.ranks?.[a.id]?.rank??999)-(c.results.ranks?.[b.id]?.rank??999));
   const rows=ranked.map(p=>{
     const rank=c.results.ranks?.[p.id]?.rank, earned=c.results.sips?.[p.id];
-    const performance=c.results.detail?.[p.id]||{}, stop=performance.answer==null?'Time-out':seconds(performance.answer);
-    const deviation=performance.answer==null?'—':seconds(performance.deviation??Math.abs(Number(performance.answer)-20));
-    const before=earned==null?p.budget:p.budget-earned;
-    const budget=earned==null?`${p.budget}`:`<b data-budget-from="${before}" data-budget-to="${p.budget}">${p.budget}</b>`;
-    return `<div class="final-sips-row ${rank===1?'is-winner':''}" role="row"><span class="final-rank" role="cell">${rank===1?'🥇':rank===2?'🥈':rank===3?'🥉':`${rank??'—'}.`}</span><span class="final-player" role="cell">${avatar(p,'small')}${perfect20&&!tv?`<span class="final-player-text"><b>${esc(p.name)}</b><small>${stop} · afwijking ${deviation}</small></span>`:`<b>${esc(p.name)}</b>`}</span>${perfect20&&tv?`<span class="final-metric final-stop" role="cell">${stop}</span><span class="final-metric final-deviation" role="cell">${deviation}</span>`:showPerformance?`<span class="final-metric ${c.kind==='geo'||c.kind==='closest'?'final-metric-series':''}" role="cell">${finalPerformance(c,p)}</span>`:''}<strong class="final-earned" role="cell">${earned==null?'—':earned?`+${earned}`:'0'} <span aria-label="slokken">🍺</span></strong><strong class="final-budget" role="cell">${budget} <span aria-label="slokken">🍺</span></strong></div>`;
+    const d=c.results.detail?.[p.id]||{};
+    const stop=d.answer==null?'Time-out':seconds(d.answer);
+    const deviation=d.answer==null?'—':seconds(d.deviation??Math.abs(Number(d.answer)-20));
+    const metric=perfect20?`${stop} · afwijking ${deviation}`:finalPerformance(c,d);
+    const budget=earned==null?p.budget:`<b data-budget-from="${p.budget-earned}" data-budget-to="${p.budget}">${p.budget}</b>`;
+    const player=`${avatar(p,'small')}<span class="final-player-text"><b>${esc(p.name)}</b>${tv?'':`<small>${metric}</small>`}</span>`;
+    const performance=!tv?'':perfect20?`<span class="final-metric final-stop" role="cell">${stop}</span><span class="final-metric final-deviation" role="cell">${deviation}</span>`:
+      `<span class="final-metric ${['geo','closest'].includes(c.kind)?'final-metric-series':''}" role="cell">${metric}</span>`;
+    return `<div class="final-sips-row ${rank===1?'is-winner':''}" role="row"><span class="final-rank" role="cell">${rank===1?'🥇':rank===2?'🥈':rank===3?'🥉':`${rank??'—'}.`}</span><span class="final-player" role="cell">${player}</span>${performance}<strong class="final-earned" role="cell">${earned==null?'—':earned?'+'.concat(earned):'0'} <span aria-label="slokken">🍺</span></strong><strong class="final-budget" role="cell">${budget} <span aria-label="slokken">🍺</span></strong></div>`;
   }).join('');
-  return `<section class="final-sips ${showPerformance?'has-performance':''} ${c.kind==='geo'?'is-geo':''} ${perfect20?'is-perfect20':''}" aria-label="Einduitslag ${esc(state.kinds[c.kind])}"><header class="final-sips-title"><span class="eyebrow">EINDUITSLAG</span><h2>🏆 ${esc(state.kinds[c.kind])}</h2></header><div class="final-sips-table" role="table"><div class="final-sips-columns" role="row"><span role="columnheader">Positie</span><span role="columnheader">Aapje</span>${perfect20&&tv?'<span role="columnheader">Stoptijd</span><span role="columnheader">Afwijking</span>':showPerformance?'<span role="columnheader">Prestatie</span>':''}<span role="columnheader">Verdiend</span><span role="columnheader">Budget</span></div>${rows}</div></section>`;
+  const headers=!tv?'':perfect20?'<span role="columnheader">Stoptijd</span><span role="columnheader">Afwijking</span>':`<span role="columnheader">${heading}</span>`;
+  return `<section class="final-sips ${tv?'has-performance':''} is-${esc(c.kind)}" aria-label="Einduitslag ${esc(state.kinds[c.kind])}"><header class="final-sips-title"><span class="eyebrow">EINDUITSLAG</span><h2>🏆 ${esc(state.kinds[c.kind])}</h2></header><div class="final-sips-table" role="table"><div class="final-sips-columns" role="row"><span role="columnheader">Positie</span><span role="columnheader">Aapje</span>${headers}<span role="columnheader">Verdiend</span><span role="columnheader">Budget</span></div>${rows}</div></section>`;
 }
 function renderTVSubresults(c) {
   const r=c.results, step=c.step_index+1;
@@ -564,13 +590,7 @@ window.renderResults = function(c,tv) {
   if(tv&&c.phase==='results'&&c.wheel?.open)return wheelStage(c);
   if(tv&&c.phase==='results'&&c.kind==='rebus'&&c.results&&!c.results.skipped&&!c.rebus_ranking)return rebusReveal(c);
   if(tv&&c.phase==='subresults'&&c.results&&['geo','closest','minority','higherlower'].includes(c.kind))return renderTVSubresults(c);
-  if(c.phase==='results'&&c.results&&!c.results.skipped&&c.kind!=='auction'){
-    const result=renderFinalSipResults(c,false,tv);
-    if(tv&&c.kind==='rebus')return result+rebusAttempts(c);
-    return tv&&['perfect20','geo','reaction'].includes(c.kind)
-      ? result+performanceDisclosure(c)
-      : result;
-  }
+  if(c.phase==='results'&&c.results&&!c.results.skipped&&c.kind!=='auction')return renderFinalSipResults(c,tv);
   if(tv&&c.phase==='results'&&c.results&&!c.results.skipped)return compactTVResults(c);
   if(c.phase==='results'&&c.results?.exempt?.includes(state.me))return compactTVResults(c);
   const html=previousRewardResults(c,tv);
@@ -592,7 +612,7 @@ window.renderResults = function(c,tv) {
   }
 
   const sipRows=c.kind==='auction'||!c.results.sips?'':`<section class="card wine sip-results"><div class="eyebrow center">Feestelijk beloningsmoment</div><h2 class="section-title center">🍺 Slokken verdiend</h2><div class="result-list">${sortedByRanks(c.results.ranks).map(p=>{const earned=c.results.sips[p.id]||0,rank=c.results.ranks[p.id].rank;return `<div class="sip-result-row"><span class="rank">#${rank||'—'}</span>${avatar(p,'small')}<b>${esc(p.name)}</b><strong class="sip-gain">+${earned} SLOKKEN 🍺</strong><span class="sip-budget">${p.budget-earned} → <b data-budget-from="${p.budget-earned}" data-budget-to="${p.budget}">${p.budget}</b> slokken</span></div>`;}).join('')}</div><p class="muted center">De host start de volgende Auction wanneer iedereen de uitslag heeft gezien.</p></section>`;
-  const playerChoice=c.kind==='auction'&&!tv&&state.me===c.results.loser?`<section class="card wine center"><div class="button-row"><button class="btn secondary" data-action="auction-choice-player" data-auction-choice="accept">Opdracht gedaan</button><button class="btn secondary" data-action="auction-choice-player" data-auction-choice="skip">Ik sla over</button></div></section>`:'';
+  const playerChoice=c.kind==='auction'&&!tv&&state.me===c.results.loser?`<section class="card wine center"><div class="button-row"><button class="btn secondary" data-action="auction-choice-player" data-auction-choice="accept">Opdracht gedaan</button></div></section>`:'';
   return html+sipRows+(lines.length?`<section class="card wine"><h2 class="section-title">Beloningen en opdrachten</h2>${lines.join('')}</section>`:'')+playerChoice;
 };
 window.chooseSource = async function(field) {
@@ -666,21 +686,9 @@ function mysteryResult(c,tv) {
   const r=c.results, winner=playerOf(r.winner);
   return `${roundHead(c)}<section class="mystery-stage center"><div class="game-emoji">🃏</div><h2>${esc(r.prize||'DE GOUDEN JOKER – IMMUNITEIT')}</h2>${avatar(winner,'large')}<p><b>${esc(winner?.name)}</b> wint en betaalt ${r.paid} slokken.</p><p>Zet je Joker in zolang een volgende open veiling nog openstaat.</p><div class="mystery-bids">${state.players.map(p=>`<span>${esc(p.name)} · ${r.bids[p.id]} geboden · 🍺 ${p.budget}${p.joker?' 🃏':''}</span>`).join('')}</div></section>`;
 }
-function performanceDisclosure(c) {
-  const title={perfect20:'Bekijk stoptijden en afwijkingen',geo:'Bekijk alle afstanden',reaction:'Bekijk reactietijden'}[c.kind];
-  return `<details class="performance-details" data-result-id="${esc(c.id)}"><summary aria-label="${title}">${title}</summary>${renderFinalSipResults(c,true)}</details>`;
-}
 function rebusReveal(c) {
   const caption=c.content.caption_image;
   return `<section class="rebus-reveal center"><h2>De originele caption van Reyer</h2>${caption?`<img src="${esc(caption)}" alt="Originele Instagram-caption van Reyer">`:''}<p>${esc(c.content.answers?.[0])}</p></section>`;
-}
-function rebusAttempts(c) {
-  const rows=state.players.map(player=>{
-    const row=c.results.detail?.[player.id];
-    const attempts=(row?.attempts||[]).map(attempt=>`${attempt.correct?'✓':'✗'} ${esc(attempt.value)}`).join(' · ');
-    return `<p><b>${esc(player.name)}</b> · ${row?.seconds==null?'Niet opgelost':seconds(row.seconds)} ${attempts?'· '+attempts:''}</p>`;
-  }).join('');
-  return `<details class="rebus-result-details" data-result-id="${esc(c.id)}"><summary>Bekijk de antwoorden</summary><div class="rebus-attempts">${rows}</div></details>`;
 }
 function jokerButton() {
   return '<button class="btn full joker-button" data-action="use-joker">🃏 ZET JOKER IN</button>';
@@ -712,13 +720,16 @@ function wheelControls(c) {
 }
 function wheelTargetStage(attempt, player) {
   const options=state.players.filter(p=>p.id!==player.id);
-  const title=attempt.effect==='steal'?'Van wie steelt deze Aap 2 slokken?':'Bij wie verdwijnen maximaal 3 slokken?';
+  const title=attempt.effect==='steal'?'Van wie steelt deze Aap 2 slokken?':'Bij welke Aap verdwijnen 3 slokken?';
   return `<section class="wheel-stage fortune center"><h2>${title}</h2><div class="wheel-person">${avatar(player,'small')} <b>${esc(player.name)}</b></div><div class="wheel-targets">${options.map(p=>`<button class="btn secondary" data-action="wheel_target" data-target="${esc(p.id)}" ${screen==='control'?'':'disabled'}>${avatar(p,'small')}<span>${esc(p.name)}</span><b>🍺 ${p.budget}</b></button>`).join('')}</div></section>`;
 }
 function wheelBudgetResult(player, attempt) {
   const change=attempt?.budget_change;
   if(!change)return '';
-  if(!change.target)return `<p class="wheel-change">🍺 ${change.winner_before} → ${change.winner_after}</p>`;
+  if(!change.target){
+    const delta=change.winner_after-change.winner_before;
+    return `<div class="wheel-change ${delta<0?'wheel-debit':''}"><strong>${delta>0?'+':''}${delta} 🍺</strong><span>Biedbudget ${change.winner_before} → ${change.winner_after}</span></div>`;
+  }
   const target=esc(nameOf(change.target)), winner=esc(player.name), steal=attempt.effect==='steal';
   const unit=change.amount===1?'slok':'slokken';
   const title=steal?`${winner} steelt ${change.amount} ${unit} van ${target}!`:`${change.amount} ${unit} van ${target} ${change.amount===1?'verdwijnt':'verdwijnen'}!`;
@@ -733,11 +744,21 @@ function wheelStage(c) {
   const wheel=c.wheel, fortune=wheelIsFortune(c), player=playerOf(wheel.players[wheel.index]), attempt=wheelAttempt(c);
   if(wheelNeedsTarget(attempt))return wheelTargetStage(attempt,player);
   const options=fortune?wheel.fortune_options:wheel.options;
-  const arc=360/options.length, colors=fortune?['#926313','#69421a','#775210','#533342']:['#812342','#4b1023','#a13f43','#612033'];
+  const arc=360/options.length, colors=fortune?['#155e3c','#217a4f','#0a4b32','#2a8b55']:['#871c2b','#391117','#a52736','#55131f'];
   const gradient=options.map((_,i)=>`${colors[i%4]} ${i*arc}deg ${(i+1)*arc}deg`).join(',');
   const outcome=attempt?.outcome;
   const angle=attempt?3240-(attempt.index+.5)*arc:0;
-  return `<section class="wheel-stage ${fortune?'fortune':'doom'} ${outcome?'wheel-revealed':''} center"><h2>Wheel of ${fortune?'Fortune':'Doom'}</h2><div class="wheel-person">${avatar(player,'small')} <b>${esc(player?.name)}</b></div><div class="wheel-pointer">▼</div><div class="wheel-disc" data-wheel-angle="${angle}" style="background:conic-gradient(${gradient});--wheel-angle:${outcome?angle:0}deg">${options.map((label,i)=>`<span style="--label-angle:${(i+.5)*arc}deg">${fortune?'':wheelPicture(label)}${esc(label)}</span>`).join('')}</div>${outcome?`<h3 class="wheel-outcome">${esc(outcome)}</h3>${wheelBudgetResult(player,attempt)}`:`<p>${attempt?'Het rad draait…':'Klaar om te draaien?'}</p>`}<p class="wheel-voluntary">Drinken is optioneel. Kies gerust een alcoholvrije of andere challenge.</p></section>`;
+  const title=fortune?'🍀 WHEEL OF FORTUNE 🏆':'😈 WHEEL OF DOOM 💀';
+  const sectors=options.map((label,i)=>{
+    const icon=fortune?['✦','☘','★'][i%3]:wheelPicture(label)||['✦','💀'][i%2];
+    return `<span class="wheel-sector" style="--label-angle:${(i+.5)*arc}deg"><i aria-hidden="true">${icon}</i><b>${esc(label.replace(/^[^\p{L}\p{N}+-]+/u,''))}</b></span>`;
+  }).join('');
+  return `<section class="wheel-stage wheel-show ${fortune?'fortune':'doom'} ${outcome?'wheel-revealed':''} center">
+    <div class="wheel-machine"><div class="wheel-pointer" aria-hidden="true">▼</div><div class="wheel-disc" data-wheel-angle="${angle}" style="background:conic-gradient(${gradient});--wheel-angle:${outcome?angle:0}deg">${sectors}<div class="wheel-hub" aria-hidden="true">${fortune?'🍀':'💀'}</div></div></div>
+    <div class="wheel-presentation"><h2>${title}</h2><div class="wheel-person">${avatar(player,'large')} <b>${esc(player?.name)}</b></div>
+    ${outcome?`<h3 class="wheel-outcome">${esc(outcome)}</h3>${wheelBudgetResult(player,attempt)}`:attempt?'<p role="status">Het rad draait…</p>':''}</div>
+  </section>`;
+
 }
 
 let backgroundAudio=null, backgroundWanted=false, backgroundVolume=.13, singalongAudio=null, singalongFile='', challengePlaying=false, challengeReady=false, challengeTimers=[];
@@ -865,6 +886,6 @@ if(screen==='control'||screen==='tv'){
     const slots=wheelIsFortune(c)?c.wheel.fortune_options.length:c.wheel.options.length;
     const tick=Math.floor(angle*slots/360);
     if(tick!==lastTick&&progress<1){lastTick=tick;playTone(470+tick%3*60,.023);}
-    if(progress===1&&!stopPlayed){stopPlayed=true;playTone(wheelIsFortune(c)?920:280,.45);}
+    if(progress===1&&!stopPlayed){stopPlayed=true;const fortune=wheelIsFortune(c);playTone(fortune?920:280,.45);if(fortune)confetti();}
   },32);
 }

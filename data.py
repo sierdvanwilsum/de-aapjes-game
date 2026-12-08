@@ -25,7 +25,7 @@ MEMORY_ANSWER = 80
 INSTAGRAM_SECONDS = 25
 WHEEL_OPTIONS = ["👟 Adje Schoen", "🦌 Jägermeister", "⚡ STËLZ", "🖤 Salmari",
                  "🍒 Kersenmix", "🍋 Zure citroenchallenge", "🥤 Alcoholvrije mysterymix",
-                 "🃏 Vrijstelling", "🔄 Nog een keer draaien", "🌶️ Mystery smaakchallenge"]
+                 "-2 biedslokken", "🔄 Nog een keer draaien", "-1 biedslok"]
 
 FORTUNE_OPTIONS = (
     ("+2 biedslokken", 30, "add2"),

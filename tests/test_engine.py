@@ -217,20 +217,19 @@ class RulesTests(unittest.TestCase):
         self.game.host_action("import", {"data": {"catalog": {"auction": [{"title": "Test", "text": "Doe de opdracht.", "alternative": "Oude tekst"}]}}})
         self.assertNotIn("alternative", self.game.s["catalog"]["auction"][0])
 
-    def test_auction_choice_has_no_extra_penalty(self):
+    def test_auction_assignment_can_only_be_marked_done(self):
         c = self.active("auction")
         self.game.submit(self.p1["token"], c["id"], 10)
         self.game.submit(self.p2["token"], c["id"], 5)
         budgets = [p["budget"] for p in self.game.s["players"]]
-        self.game.host_action("auction_choice", {"choice": "alternative"})
-        self.assertEqual(c["results"]["choice"], "alternative")
-        with self.assertRaises(ValueError):
-            self.game.submit(self.p1["token"], c["id"], "skip")
-        self.game.submit(self.p2["token"], c["id"], "skip")
-        self.assertEqual(c["results"]["choice"], "skip")
-        self.game.host_action("auction_choice", {"choice": "skip"})
+        for choice in ("skip", "alternative"):
+            with self.assertRaises(ValueError):
+                self.game.host_action("auction_choice", {"choice": choice})
+            with self.assertRaises(ValueError):
+                self.game.submit(self.p2["token"], c["id"], choice)
+        self.game.submit(self.p2["token"], c["id"], "accept")
+        self.assertEqual(self.game.s["history"][-1]["results"]["choice"], "accept")
         self.assertEqual([p["budget"] for p in self.game.s["players"]], budgets)
-        self.assertEqual(self.game.s["history"][-1]["results"]["choice"], "skip")
 
     def test_host_can_correct_auction_assignment_and_task(self):
         c = self.active("auction")

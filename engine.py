@@ -87,14 +87,30 @@ def default_state():
             "history": [], "settings": {"budget": START_SIPS, "wheel": WHEEL_OPTIONS[:], "points": [10, 7, 5, 3, 1, 0],
                                       "timers": DEFAULT_TIMERS.copy(), "series_rounds": {"geo": 7, "minority": 6},
                                       "sound": True},
-            "awards_stage": -1, "revision": 0, "schema_version": 10,
+            "awards_stage": -1, "revision": 0, "schema_version": 11,
             "session_id": secrets.token_urlsafe(16), "mode": "test"}
+
+DOOM_REPLACEMENTS = {"vrijstelling": "-2 biedslokken", "mystery smaakchallenge": "-1 biedslok"}
+WHEEL_BUDGET_DELTAS = {"add1": 1, "add2": 2, "lose1": -1, "lose2": -2}
+
+def updated_doom_options(options):
+    return [DOOM_REPLACEMENTS.get(re.sub(r"^[^\w]+", "", option.strip()).casefold(), option)
+            for option in options]
+
 
 def migrate_state(state):
     """Keep old scores/history while updating only future content and schedule."""
     version = state.get("schema_version", 1)
-    if version >= 10:
+    if version >= 11:
         return False
+    if version == 10:
+        settings = state["settings"]
+        settings["wheel"] = updated_doom_options(settings.get("wheel", WHEEL_OPTIONS))
+        wheel = (state.get("current") or {}).get("wheel")
+        if wheel and not wheel["done"]:
+            wheel["options"] = updated_doom_options(wheel["options"])
+        state["schema_version"] = 11
+        return True
     if version == 9:
         current = state.get("current") or {}
         if current.get("phase") == "intro":
@@ -104,7 +120,7 @@ def migrate_state(state):
             if item.get("singalong"):
                 item["text"] = SINGALONG_TEXT
         state["schema_version"] = 10
-        return True
+        return migrate_state(state)
     if version == 8:
         state["catalog"]["auction"] = copy.deepcopy(CATALOG["auction"])
         state["settings"]["budget"] = START_SIPS
@@ -653,7 +669,7 @@ class Game:
                 self.use_joker(token, round_id)
                 return {"ok": True}
             if p and c and c["id"] == round_id and c["kind"] == "auction" and c["phase"] == "results":
-                if p["id"] != c["results"]["loser"] or value not in ("accept", "alternative", "skip"):
+                if p["id"] != c["results"]["loser"] or value != "accept":
                     raise ValueError("Alleen de speler met de opdracht kan deze keuze maken")
                 c["results"]["choice"] = value
                 if self.s["history"] and self.s["history"][-1]["id"] == c["id"]:
@@ -1078,10 +1094,11 @@ class Game:
         if attempt.get("revealed") or now() < attempt["reveal_at"]:
             return False
         attempt["revealed"] = True
-        if attempt.get("effect") in ("add1", "add2") and "budget_change" not in attempt:
+        delta = WHEEL_BUDGET_DELTAS.get(attempt.get("effect"))
+        if delta is not None and "budget_change" not in attempt:
             player = next(p for p in self.s["players"] if p["id"] == attempt["player"])
             before = player["budget"]
-            player["budget"] += 1 if attempt["effect"] == "add1" else 2
+            player["budget"] = max(0, before + delta)
             attempt["budget_change"] = {"winner_before": before, "winner_after": player["budget"]}
         self._sync_wheel_history(c)
         return True
@@ -1237,7 +1254,7 @@ class Game:
                 options = payload.get("options")
                 if not isinstance(options, list) or not 2 <= len(options) <= 16 or any(not isinstance(item, str) or not 1 <= len(item.strip()) <= 60 for item in options) or not any(not item.startswith("🔄") for item in options):
                     raise ValueError("Gebruik 2 tot 16 korte vakken, met minstens één gewone uitkomst")
-                self.s["settings"]["wheel"] = [item.strip() for item in options]
+                self.s["settings"]["wheel"] = updated_doom_options([item.strip() for item in options])
                 self._save()
                 return
             if action == "rebus_ranking":
@@ -1286,7 +1303,9 @@ class Game:
                         else:
                             index = random.randrange(len(wheel["options"]))
                             outcome = wheel["options"][index]
-                            effect = "reroll" if outcome.startswith("🔄") else "doom"
+                            effect = {"-2 biedslokken": "lose2", "-1 biedslok": "lose1"}.get(outcome, "doom")
+                            if outcome.startswith("🔄"):
+                                effect = "reroll"
                         start = now()
                         wheel["attempts"].append({"id": secrets.token_hex(8), "player": wheel["players"][slot], "slot": slot,
                                                   "index": index, "outcome": outcome, "effect": effect, "start_at": start,
@@ -1537,7 +1556,7 @@ class Game:
                 if not c or c["kind"] != "auction" or c["phase"] != "results" or not c["results"].get("loser"):
                     raise ValueError("Geen afgeronde veiling")
                 choice = payload.get("choice")
-                if choice not in ("accept", "alternative", "skip"):
+                if choice != "accept":
                     raise ValueError("Ongeldige opdrachtkeuze")
                 c["results"]["choice"] = choice
                 if self.s["history"] and self.s["history"][-1]["id"] == c["id"]:

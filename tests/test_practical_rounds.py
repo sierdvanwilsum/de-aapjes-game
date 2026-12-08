@@ -136,6 +136,36 @@ class PracticalRounds(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         game.host_action("wheel_target", target)
 
+    def test_old_doom_slots_become_capped_losses_once_at_reveal(self):
+        game = self.game
+        game.start_round("perfect20")
+        game.host_action("skip", {})
+        c = game.s["current"]
+        old_options = ["🦌 Jägermeister", "🃏 Vrijstelling", "🌶️ Mystery smaakchallenge"]
+        game.s["schema_version"] = 10
+        game.s["settings"]["wheel"] = old_options[:]
+        c["wheel"] = game._wheel([p["id"] for p in (self.a, self.b)], opened=True)
+        game = Game(initial_state=game.s)
+        c = game.s["current"]
+        self.assertEqual(c["wheel"]["options"], ["🦌 Jägermeister", "-2 biedslokken", "-1 biedslok"])
+        self.assertEqual(c["wheel"]["options"], game.s["settings"]["wheel"])
+        game.player(self.a["token"])["budget"] = 1
+        for slot, person, initial, remaining in ((1, self.a, 1, 0), (2, self.b, 3, 2)):
+            payload = {"round_id": c["id"]}
+            with patch("engine.random.randrange", return_value=slot):
+                game.host_action("wheel_spin", payload)
+            attempt = c["wheel"]["attempts"][-1]
+            self.assertEqual(game.player(person["token"])["budget"], initial)
+            attempt["reveal_at"] = now() - 1
+            game.tick()
+            game = Game(initial_state=game.s)
+            game.tick()
+            c = game.s["current"]
+            view = game.public_state(person["token"])
+            self.assertEqual(game.player(person["token"])["budget"], remaining)
+            self.assertEqual(view["current"]["my_wheel"]["budget_change"]["winner_after"], remaining)
+            game.host_action("wheel_next", payload)
+
     def test_joker_is_rejected_after_bid_deadline(self):
         self.a["joker"] = True
         self.game.start_round("auction")
