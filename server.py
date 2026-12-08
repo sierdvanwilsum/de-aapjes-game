@@ -326,7 +326,7 @@ class Handler(BaseHTTPRequestHandler):
                 p = GAME.join(str(body.get("room", "")), body.get("name", ""), body.get("token"))
                 self._json({"token": p["token"], "id": p["id"]})
             elif route.path == "/api/submit":
-                result = GAME.submit(body.get("token"), body.get("round_id"), body.get("value"), body.get("step", 0))
+                result = GAME.submit(body.get("token"), body.get("round_id"), body.get("value"), body.get("step", 0), body.get("elapsed_ms"), body.get("draft_revision"))
                 self._json(result or {"ok": True})
             elif route.path == "/api/host":
                 if not GAME.is_host(body.get("token")):

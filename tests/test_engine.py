@@ -10,6 +10,10 @@ class RulesTests(unittest.TestCase):
         self.game = Game(Path(self.tmp.name) / "game.sqlite3")
         self.p1 = self.game.join(self.game.s["room"], "Aap Een")
         self.p2 = self.game.join(self.game.s["room"], "Aap Twee")
+        self.assertEqual(self.p1["budget"], 3)
+        # Give the legacy budget and replay tests a larger fixture balance.
+        self.game.s["settings"]["budget"] = 20
+        self.p1["budget"] = self.p2["budget"] = 20
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -18,7 +22,7 @@ class RulesTests(unittest.TestCase):
         self.game.start_round(kind)
         self.game.advance()
         self.game.advance()
-        if kind == "geo":
+        if self.game.s["current"]["phase"] != "active":
             self.game.advance()
         return self.game.s["current"]
 
@@ -103,8 +107,8 @@ class RulesTests(unittest.TestCase):
         self.assertIsNone(self.game.s["current"])
         self.assertEqual(self.game.s["catalog"], catalog)
         self.assertEqual(self.game.s["settings"], settings)
-        self.assertEqual(len(self.game.s["schedule"]), 17)
-        self.assertEqual(self.game.s["settings"]["budget"], 20)
+        self.assertEqual(len(self.game.s["schedule"]), 12)
+        self.assertEqual(self.game.s["settings"]["budget"], 3)
         self.assertEqual(self.game.s["cursor"], 0)
         self.assertTrue(all(count == 0 for count in self.game.s["counts"].values()))
         self.assertNotEqual(self.game.s["room"], old_room)
@@ -117,9 +121,9 @@ class RulesTests(unittest.TestCase):
         first = self.game.join(self.game.s["room"], "Aap Een", token=old_token)
         second = self.game.join(self.game.s["room"], "Aap Twee")
         self.assertNotEqual(first["token"], old_token)
-        self.assertEqual([first["budget"], second["budget"]], [20, 20])
+        self.assertEqual([first["budget"], second["budget"]], [3, 3])
         self.game.start_round()
-        self.assertEqual((self.game.s["current"]["kind"], self.game.s["current"]["number"], self.game.s["current"]["auction_number"]), ("auction", 1, 1))
+        self.assertEqual((self.game.s["current"]["kind"], self.game.s["current"]["number"], self.game.s["current"]["auction_number"]), ("perfect20", 1, None))
 
     def test_old_bonus_points_do_not_add_a_second_currency(self):
         self.game.s["catalog"]["perfect20"][0]["bonus_points_first"] = 5
@@ -266,17 +270,18 @@ class RulesTests(unittest.TestCase):
         ranks = timed_positions({"a": 4, "b": 4, "c": 2}, {"a": 1200.5, "b": 1200.4, "c": 100})
         self.assertEqual([ranks[pid]["rank"] for pid in ("a", "b", "c")], [2, 1, 3])
         c = self.active("memory")
-        c["started_at"] = now() - 21
+        c["started_at"] = now() - 121
         self.game.submit(self.p1["token"], c["id"], ["Lowlands"], elapsed_ms=24000.5)
         self.game.submit(self.p2["token"], c["id"], ["Lowlands"], elapsed_ms=24000.4)
         self.assertEqual(c["results"]["ranks"][self.p2["id"]]["rank"], 1)
         self.assertEqual(c["results"]["sips"][self.p2["id"]], 7)
 
-    def test_nine_unique_auctions_and_special_highest_bidder(self):
-        self.assertEqual(len(self.game.s["catalog"]["auction"]), 9)
-        self.assertEqual(len({item["title"] for item in self.game.s["catalog"]["auction"]}), 9)
-        self.assertEqual([i+1 for i,item in enumerate(self.game.s["catalog"]["auction"]) if item.get("decider_rule")], [1,2,6])
+    def test_four_unique_auctions_and_special_highest_bidder(self):
+        self.assertEqual(len(self.game.s["catalog"]["auction"]), 4)
+        self.assertEqual(len({item["title"] for item in self.game.s["catalog"]["auction"]}), 4)
+        self.assertEqual([i+1 for i,item in enumerate(self.game.s["catalog"]["auction"]) if item.get("decider_rule")], [3])
         third = self.game.join(self.game.s["room"], "Aap Drie")
+        self.game.s["counts"]["auction"] = 2
         c = self.active("auction")
         self.game.submit(self.p1["token"], c["id"], 1)
         self.game.submit(self.p2["token"], c["id"], 8)
@@ -320,7 +325,7 @@ class RulesTests(unittest.TestCase):
                 if kind == "perfect20":
                     c["started_at"] = now() - 21
                 if kind == "memory":
-                    c["started_at"] = now() - 21
+                    c["started_at"] = now() - 121
                 self.game.submit(self.p1["token"], c["id"], a)
                 self.game.submit(self.p2["token"], c["id"], b)
                 if kind == "rebus":
@@ -333,8 +338,7 @@ class RulesTests(unittest.TestCase):
             correct = "higher" if item["second"]["followers"] > item["first"]["followers"] else "lower"
             self.game.submit(self.p1["token"], c["id"], correct, step)
             self.game.submit(self.p2["token"], c["id"], "lower" if correct == "higher" else "higher", step)
-            for progress in c["individual"].values():
-                progress["reveal_until"] = 0
+            c["reveal_at"] = now() - 5
             self.game.tick()
         self.assertEqual(c["phase"], "results")
         self.assertEqual(len(c["results"]["rounds"]), c["series_total"])
@@ -378,10 +382,10 @@ class RulesTests(unittest.TestCase):
 
     def test_memory_duplicates_count_once(self):
         c = self.active("memory")
-        self.assertAlmostEqual(c["ends_at"] - c["started_at"], 80, delta=.01)
+        self.assertAlmostEqual(c["ends_at"] - c["started_at"], 200, delta=.01)
         with self.assertRaisesRegex(ValueError, "Wacht"):
             self.game.submit(self.p1["token"], c["id"], ["Lowlands"])
-        c["started_at"] = now() - 21
+        c["started_at"] = now() - 121
         self.game.submit(self.p1["token"], c["id"], ["Lowlands", "LOWLANDS", "Skate Cafe", "Meester Nik", "onzin"])
         self.game.submit(self.p2["token"], c["id"], ["Poker"])
         detail = c["results"]["detail"][self.p1["id"]]

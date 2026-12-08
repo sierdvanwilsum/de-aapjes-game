@@ -34,7 +34,7 @@ controlGeo.setState({...mkState(null),mode:'test'});
 assert(!controlGeo.renderControl().includes('open-christmas-confirm'),'Nieuwe sessie mag ook in testmodus niet vanaf het tv-regiescherm gestart worden');
 controlGeo.setState({...mkState(null),mode:'live'});
 const resetConfirm=controlGeo.renderChristmasConfirmation();
-assert(resetConfirm.includes('nieuwe roomcode')&&resetConfirm.includes('20 slokken')&&resetConfirm.includes('ronde 1')&&resetConfirm.includes('data-action="start-christmas"'),'Resetbevestiging legt nieuwe kamer en speelstart niet uit');
+assert(resetConfirm.includes('nieuwe roomcode')&&resetConfirm.includes('3 slokken')&&resetConfirm.includes('ronde 1')&&resetConfirm.includes('data-action="start-christmas"'),'Resetbevestiging legt nieuwe kamer en speelstart niet uit');
 const auctionTie={id:'auction-tie',kind:'auction',number:1,content:{text:'Testopdracht',decider_rule:'Kies samen de opdracht.'},phase:'tie_reveal',submissions:{a:0,b:0},tie_ids:['a','b'],duel:{},results:null};
 controlGeo.setState(mkState(auctionTie));
 assert(controlGeo.renderControl().includes('beslissingsduel'),'Host mist het reactieduel na een gelijk laagste bod');
@@ -96,16 +96,16 @@ for(const screen of ['player','tv']) {
     if(kind==='memory') {
       assert(app.renderActive(c,p1).includes('placeholder="Vul hier je antwoorden in..."'),'Memory placeholder fout');
       assert(app.renderActive(c,p1).includes('data-memory-timer')&&app.renderTVActive(c).includes('data-memory-timer'),'Memory heeft geen aparte klok op telefoon of tv');
-      const clock={started_at:1000,ends_at:1080};
-      assert(app.memoryTiming(clock,1000).seconds===20&&app.memoryTiming(clock,1000).viewing,'Kijktimer begint niet op 20 seconden');
-      assert(app.memoryTiming(clock,1019.5).seconds===1&&app.memoryTiming(clock,1020).seconds===60&&!app.memoryTiming(clock,1020).viewing,'Antwoordtimer begint niet op 60 seconden');
+      const clock={started_at:1000,ends_at:1200,memory_view:120};
+      assert(app.memoryTiming(clock,1000).seconds===120&&app.memoryTiming(clock,1000).viewing,'Kijktimer begint niet op 120 seconden');
+      assert(app.memoryTiming(clock,1119.5).seconds===1&&app.memoryTiming(clock,1120).seconds===80&&!app.memoryTiming(clock,1120).viewing,'Antwoordtimer begint niet op 80 seconden');
     }
     if(kind==='minority')assert(app.renderActive(c,p1).includes('data-choice="0"')&&app.renderTVActive(c).includes('minority-pair'),'Minority-beeldkeuzes ontbreken');
     if(kind==='higherlower'){
       assert(!app.renderActive(c,p1).includes('361'),'Volgers van tweede account gelekt');
       assert(app.renderActive(c,p1).includes('data-choice="higher"'),'Speler kan niet Higher kiezen');
       assert(app.renderActive(c,p1).includes('Goos heeft MEER dan Rijk'),'Vergelijking op telefoon onduidelijk');
-      assert(app.renderTVActive(c).includes('Iedereen speelt zijn eigen Instagramreeks'),'TV moet individuele voortgang tonen');
+      assert(app.renderTVActive(c).includes('instagram-stage'),'TV moet de gedeelde vergelijking tonen');
     }
     if(kind==='geo') {
       c.content.video='/bronmateriaal/locaties/test.mp4';
@@ -142,7 +142,7 @@ for(const screen of ['player','tv']) {
     const html=app.renderResults(c,true);assert(html&&html.length>50,'Geen uitslag voor '+kind);rendered++;
     if(kind!=='auction')assert(html.includes('final-sips')&&html.includes('data-budget-from="20"')&&html.includes('data-budget-to="27"')&&html.includes('+7')&&!/competitiepunten|spelpunten|40 spelpunten/.test(html),'Uniforme slokkenuitslag ontbreekt');
     if(kind!=='auction')assert(app.personalOutcome(c,p1)===''&&app.renderResults(c,false).includes('final-sips'),'Telefoon toont geen uniforme slokkenuitslag');
-    if(kind!=='auction'&&kind!=='perfect20')assert(html.includes('>Prestatie</span>')&&!app.renderResults(c,false).includes('>Prestatie</span>'),'Prestatiekolom hoort alleen op tv');
+    if(['reaction','geo'].includes(kind))assert(html.includes('>Prestatie</span>')&&!app.renderResults(c,false).includes('>Prestatie</span>'),'Prestatiekolom hoort alleen op tv');
     if(kind==='perfect20')assert(html.includes('>Stoptijd</span>')&&html.includes('>Afwijking</span>')&&html.includes('20,140 sec')&&html.includes('0,140 sec')&&app.renderResults(c,false).includes('20,140 sec · afwijking 0,140 sec'),'Perfect 20 mist exacte stoptijd of afwijking op tv en telefoon');
     if(kind==='reaction')assert(html.includes('250 ms'),'Reaction Battle mist reactietijd');
     if(kind==='geo')assert(html.includes('Totaal 10,00 km')&&html.includes('1: 10,00 km'),'GeoGuessr mist rondeafstand of totale afstand');
@@ -167,7 +167,7 @@ for(const screen of ['player','tv']) {
         assert(app.renderControl().includes('VOLGENDE RONDE'),'Regie mist volgende locatie');
       }
       if(kind==='higherlower')assert(app.personalOutcome(c,p1).includes('Goed geraden'),'Speler ziet geen Instagram-feedback');
-      if(kind==='minority')assert(app.personalOutcome(c,p1).includes('Geen minderheid'),'Gelijke Minority-uitslag onduidelijk');
+      if(kind==='minority')assert(app.renderResults(c,true).includes('GELIJKSPEL – GEEN WINNAARS'),'Gelijke Minority-uitslag onduidelijk');
     }
   }
   const state=mkState(null);state.awards_stage=0;state.award_steps=[{type:'podium',rank:2,player:'b'},{type:'podium',rank:1,player:'a'},{type:'last_two',players:['a','b']},{type:'underaap',rank:2,player:'b'},{type:'full'}];state.awards=[];
@@ -187,7 +187,7 @@ for(const screen of ['player','tv']) {
   app.setState(mkState(null));app.setContentAt('geo',sample.catalog.geo.length-1);
   assert(app.adminContent().includes('Carrer de son Duran'),'Mallorca-locatie ontbreekt in beheer');
 }
-const shortInstructions={perfect20:'Stop de timer zo dicht mogelijk bij 20 seconden, zonder de timer te zien.',rebus:'Los binnen vijf minuten de rebus op. De snelste met het juiste antwoord wint.',higherlower:'Raad wie meer Instagram-volgers heeft en behaal de langste streak.',geo:'Bekijk het beeldmateriaal op de tv en raad waar het is opgenomen.',memory:'Onthoud zoveel mogelijk en beantwoord de vragen.',closest:'Schat het juiste antwoord. Degene die over alle vragen het beste presteert, wint.',minority:'Kies het antwoord waarvan jij denkt dat de minste Aapjes het kiezen.',reaction:'Druk zo snel mogelijk wanneer het scherm groen wordt.'};
+const shortInstructions={perfect20:'Stop de timer zo dicht mogelijk bij 20 seconden, zonder de timer te zien.',rebus:'Los binnen vijf minuten de rebus op. De snelste met het juiste antwoord wint.',higherlower:'Raad binnen 25 seconden wie meer volgers heeft. Bouw de langste streak op.',geo:'Bekijk het beeldmateriaal op de tv en raad waar het is opgenomen.',memory:'Onthoud de woorden in twee minuten. Daarna heb je 80 seconden om ze in te voeren.',closest:'Schat het juiste antwoord. Degene die over alle vragen het beste presteert, wint.',minority:'Kies het antwoord waarvan jij denkt dat de minste Aapjes het kiezen.',reaction:'Druk zo snel mogelijk wanneer het scherm groen wordt.'};
 const tenPlayers=Array.from({length:10},(_,i)=>({...p1,id:'p'+i,name:'Speler '+(i+1),budget:20+[7,6,5,4,3,3,2,1,0,0][i],score:0}));
 for(const kind of Object.keys(shortInstructions)) {
   const game={id:'ten-'+kind,kind,number:1,phase:'intro',content:sample.catalog[kind][0],step_index:0,series_total:kind==='geo'?7:kind==='closest'?4:kind==='minority'?6:1};
@@ -196,7 +196,7 @@ for(const kind of Object.keys(shortInstructions)) {
   game.phase='results';game.results={ranks:Object.fromEntries(tenPlayers.map((p,i)=>[p.id,{rank:i+1,points:100-i}])),sips:Object.fromEntries(tenPlayers.map((p,i)=>[p.id,[7,6,5,4,3,3,2,1,0,0][i]]))};
   if(kind==='perfect20')game.results.detail=Object.fromEntries(tenPlayers.map((p,i)=>[p.id,i===9?{answer:null,deviation:null}:{answer:20+(i+1)/1000,deviation:(i+1)/1000}]));
   const html=app.renderControl();
-  assert((html.match(/class=\"final-sips-row/g)||[]).length===10,'Niet alle tien spelers zichtbaar voor '+kind);
+  assert((html.split('<details class="performance-details"')[0].match(/class=\"final-sips-row/g)||[]).length===10,'Niet alle tien spelers zichtbaar voor '+kind);
   if(kind==='perfect20')assert(html.includes('>Stoptijd</span>')&&html.includes('>Afwijking</span>')&&html.includes('20,001 sec')&&html.includes('Time-out'),'Perfect 20 met tien spelers mist de exacte tijden of time-out');
   assert(html.includes('data-budget-from=\"20\"')&&!/competitiepunten|spelpunten/.test(html),'Slokkenuitslag onjuist voor '+kind);
 }

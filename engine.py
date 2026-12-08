@@ -14,6 +14,7 @@ from datetime import date
 from pathlib import Path
 
 from data import CATALOG, DEFAULT_TIMERS, INSTAGRAM_ACCOUNTS, KINDS, TEST_NAMES, amsterdam_today, merge_personal_geo, replace_recap_geo, schedule
+from data import START_SIPS, MEMORY_VIEW, MEMORY_ANSWER, INSTAGRAM_SECONDS, WHEEL_OPTIONS
 from series import GEO_TIMEOUT_KM, SERIES_KINDS, higherlower_sequence, memory_results, rank_values
 
 def now():
@@ -83,17 +84,29 @@ def default_state():
     return {"room": "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(5)),
             "players": [], "host_token": secrets.token_urlsafe(32), "catalog": copy.deepcopy(CATALOG),
             "schedule": schedule(), "cursor": 0, "counts": {k: 0 for k in KINDS}, "current": None,
-            "history": [], "settings": {"budget": 20, "points": [10, 7, 5, 3, 1, 0],
+            "history": [], "settings": {"budget": START_SIPS, "wheel": WHEEL_OPTIONS[:], "points": [10, 7, 5, 3, 1, 0],
                                       "timers": DEFAULT_TIMERS.copy(), "series_rounds": {"geo": 7, "minority": 6},
                                       "sound": True},
-            "awards_stage": -1, "revision": 0, "schema_version": 8,
+            "awards_stage": -1, "revision": 0, "schema_version": 9,
             "session_id": secrets.token_urlsafe(16), "mode": "test"}
 
 def migrate_state(state):
     """Keep old scores/history while updating only future content and schedule."""
     version = state.get("schema_version", 1)
-    if version >= 8:
+    if version >= 9:
         return False
+    if version == 8:
+        state["catalog"]["auction"] = copy.deepcopy(CATALOG["auction"])
+        state["settings"]["budget"] = START_SIPS
+        state["settings"].setdefault("wheel", WHEEL_OPTIONS[:])
+        past = state["schedule"][:state["cursor"]]
+        remaining = schedule()
+        for kind in past:
+            if kind in remaining:
+                remaining.remove(kind)
+        state["schedule"] = past + remaining
+        state["schema_version"] = 9
+        return True
     if version == 7:
         catalog = state.setdefault("catalog", {})
         catalog["geo"] = replace_recap_geo(catalog.get("geo", []))
@@ -336,6 +349,8 @@ class Game:
                 kind = previous["kind"]
                 series_items = copy.deepcopy(previous.get("series_items", []))
                 content = copy.deepcopy(series_items[0] if series_items else previous["content"])
+                for pid in previous.get("exempt", []):
+                    next(p for p in self.s["players"] if p["id"] == pid)["joker"] = True
             else:
                 kind = kind or (self.s["schedule"][self.s["cursor"]] if self.s["cursor"] < len(self.s["schedule"]) else None)
                 if kind not in KINDS:
@@ -373,6 +388,10 @@ class Game:
                     content = copy.deepcopy(series_items[0])
                 if self.s["cursor"] < len(self.s["schedule"]) and kind == self.s["schedule"][self.s["cursor"]]:
                     self.s["cursor"] += 1
+            if kind == "auction" and self.s["counts"]["auction"] == 1 and not replay:
+                auction_intro = True
+            else:
+                auction_intro = False
             if kind == "memory":
                 random.shuffle(content["items"])
             if kind == "closest":
@@ -382,7 +401,7 @@ class Game:
                 content = copy.deepcopy(series_items[0])
             self.s["current"] = {"id": secrets.token_hex(6), "kind": kind, "number": len(self.s["history"]) + 1,
                                  "auction_number": self.s["counts"]["auction"] if kind == "auction" else None,
-                                 "content": content, "phase": "intro", "started_at": None, "ends_at": None,
+                                 "content": content, "phase": "auction_rules" if auction_intro else "intro", "started_at": None, "ends_at": None,
                                  "submissions": {}, "results": None, "paused_remaining": None,
                                  "go_at": None, "tie_ids": [], "duel": {}, "reveal_at": None,
                                  "before_players": copy.deepcopy(self.s["players"]),
@@ -404,7 +423,9 @@ class Game:
             if not c:
                 self.start_round()
                 return
-            if c["phase"] == "intro":
+            if c["phase"] == "auction_rules":
+                c["phase"] = "intro"
+            elif c["phase"] == "intro":
                 if c["kind"] == "geo":
                     c["phase"] = "preview"
                     c["ends_at"] = None
@@ -421,7 +442,7 @@ class Game:
                 self._activate(c)
             elif c["phase"] == "active":
                 if c["kind"] == "higherlower":
-                    raise ValueError("De Instagramreeks loopt automatisch per speler")
+                    raise ValueError("De Instagramreeks loopt automatisch")
                 if c["kind"] == "rebus":
                     if now() < c["ends_at"] and len(c["submissions"]) < len(self.s["players"]):
                         raise ValueError("Wacht tot iedereen de rebus heeft opgelost of de tijd voorbij is")
@@ -446,7 +467,7 @@ class Game:
                     c.pop("auto_intro", None)
                     if c["kind"] == "geo":
                         c["phase"] = "preview"
-                    elif c["kind"] in ("minority", "closest"):
+                    elif c["kind"] in ("minority", "closest", "higherlower"):
                         self._activate(c)
             elif c["phase"] == "tie_reveal":
                 c["phase"] = "tie_prepare"
@@ -455,7 +476,7 @@ class Game:
                 if now() < c["prepare_until"]:
                     raise ValueError("Geef spelers minstens acht seconden voorbereiding")
                 c["phase"] = "tie_duel"
-                c["go_at"] = now() + 3
+                c["go_at"] = now() + random.uniform(10, 20)
                 c["ends_at"] = c["go_at"] + 7
             elif c["phase"] == "tie_duel":
                 self._finish_auction(c)
@@ -468,17 +489,16 @@ class Game:
         c["phase"] = "active"
         # A shared lead-in lets phones start their local stopwatches together.
         c["started_at"] = now() + (1.5 if c["kind"] == "perfect20" else 0)
-        duration = 35 if c["kind"] == "perfect20" else 80 if c["kind"] == "memory" else 300 if c["kind"] == "rebus" else self.s["settings"]["timers"].get(c["kind"], 30)
+        duration = 35 if c["kind"] == "perfect20" else MEMORY_VIEW + MEMORY_ANSWER if c["kind"] == "memory" else 300 if c["kind"] == "rebus" else self.s["settings"]["timers"].get(c["kind"], 30)
         if c["kind"] == "reaction":
             duration = max(20, duration)
         c["ends_at"] = c["started_at"] + duration
         if c["kind"] == "reaction":
             c["go_at"] = c["started_at"] + random.uniform(7, 12)
+        if c["kind"] == "memory":
+            c["memory_view"] = MEMORY_VIEW
         if c["kind"] == "higherlower":
-            c["ends_at"] = c["started_at"] + 12 * len(c["series_items"])
-            c["individual"] = {p["id"]: {"step": 0, "started_at": c["started_at"],
-                                          "reveal_until": None, "reveal": None, "done": False}
-                               for p in self.s["players"]}
+            c["ends_at"] = c["started_at"] + INSTAGRAM_SECONDS
 
     def _higherlower_answer(self, c, player_id, guess, elapsed_ms=None):
         progress = c["individual"][player_id]
@@ -549,22 +569,25 @@ class Game:
             elif c["phase"] == "countdown" and now() >= c["ends_at"]:
                 self._activate(c)
                 changed = True
-            elif c["phase"] == "active" and c["kind"] == "higherlower":
+            elif c["phase"] == "active" and c["kind"] == "higherlower" and c.get("individual"):
                 changed = self._tick_higherlower(c)
+            elif c["phase"] == "subresults" and c["kind"] == "higherlower" and now() >= c["reveal_at"] + 4:
+                self.advance()
+                return
             elif c["phase"] == "active":
-                if c["kind"] == "memory" and not c.get("memory_hidden") and now() >= c["started_at"] + 20:
+                if c["kind"] == "memory" and not c.get("memory_hidden") and now() >= c["started_at"] + c.get("memory_view", 20):
                     c["memory_hidden"] = True
                     changed = True
                 # Bots make a solo test run possible without faking a human response.
-                bot_delay = 21 if c["kind"] == "perfect20" else 25 if c["kind"] == "memory" else 4
+                bot_delay = 21 if c["kind"] == "perfect20" else MEMORY_VIEW + 5 if c["kind"] == "memory" else 4
                 if c["kind"] == "reaction":
                     bot_delay = c["go_at"] - c["started_at"] + 0.6
                 if now() >= c["started_at"] + bot_delay:
                     for p in self.s["players"]:
-                        if p["bot"] and p["id"] not in c["submissions"]:
+                        if p["bot"] and p["id"] not in c["submissions"] and p["id"] not in c.get("exempt", []):
                             c["submissions"][p["id"]] = self._bot_answer(c, p)
                             changed = True
-                all_done = len(c["submissions"]) == len(self.s["players"])
+                all_done = len(c["submissions"]) == len(self.s["players"]) - len(c.get("exempt", []))
                 reaction_ready = c["kind"] != "reaction" or now() >= max(c["started_at"] + 20, c["go_at"] + 3)
                 if now() >= c["ends_at"] or (all_done and reaction_ready):
                     if c["kind"] == "rebus":
@@ -609,11 +632,14 @@ class Game:
             return {"lat": max(-85, min(85, content["lat"] + random.uniform(-8, 8))),
                     "lng": max(-180, min(180, content["lng"] + random.uniform(-12, 12)))}
 
-    def submit(self, token, round_id, value, step=0, elapsed_ms=None):
+    def submit(self, token, round_id, value, step=0, elapsed_ms=None, draft_revision=None):
         with self.lock:
             self.tick()
             p = self.player(token)
             c = self.s["current"]
+            if value == "use-joker":
+                self.use_joker(token, round_id)
+                return {"ok": True}
             if p and c and c["id"] == round_id and c["kind"] == "auction" and c["phase"] == "results":
                 if p["id"] != c["results"]["loser"] or value not in ("accept", "alternative", "skip"):
                     raise ValueError("Alleen de speler met de opdracht kan deze keuze maken")
@@ -624,14 +650,16 @@ class Game:
                 return {"ok": True}
             if not p or not c or c["id"] != round_id or c["phase"] not in ("active", "tie_duel"):
                 raise ValueError("Deze inzending is niet meer geldig")
-            expected_step = c["individual"][p["id"]]["step"] if c["phase"] == "active" and c["kind"] == "higherlower" else c.get("step_index", 0)
+            if p["id"] in c.get("exempt", []):
+                raise ValueError("Je Joker geeft je vrijstelling voor deze veiling")
+            expected_step = c["individual"][p["id"]]["step"] if c.get("individual") else c.get("step_index", 0)
             if int(step) != expected_step:
                 raise ValueError("Deze vraag is al voorbij")
             if elapsed_ms is not None:
                 elapsed_ms = float(elapsed_ms)
                 if not math.isfinite(elapsed_ms) or not 0 <= elapsed_ms <= 600000:
                     raise ValueError("Ongeldige antwoordtijd")
-            if c["phase"] == "active" and c["kind"] == "higherlower":
+            if c["phase"] == "active" and c["kind"] == "higherlower" and c.get("individual"):
                 if value not in ("higher", "lower"):
                     raise ValueError("Kies hoger of lager")
                 progress = c["individual"][p["id"]]
@@ -644,7 +672,7 @@ class Game:
                 if p["id"] not in c["tie_ids"] or p["id"] in c["duel"]:
                     raise ValueError("Duel al gespeeld")
                 ms = float(value)
-                if not 0 <= ms <= 5000 or now() < c["go_at"]:
+                if not 0 <= ms <= 7000 or now() < c["go_at"]:
                     raise ValueError("Wacht op groen")
                 c["duel"][p["id"]] = ms
                 if len(c["duel"]) == len(c["tie_ids"]):
@@ -682,7 +710,7 @@ class Game:
                     raise ValueError("Kies hoger of lager")
                 first, second = c["content"]["first"], c["content"]["second"]
                 actual = "higher" if int(second["followers"]) > int(first["followers"]) else "lower"
-                feedback = value == actual
+                feedback = None
             elif kind == "reaction":
                 if not isinstance(value, dict):
                     raise ValueError("Ongeldige reactietijd")
@@ -694,7 +722,7 @@ class Game:
                     raise ValueError("Wacht op groen")
                 value = {"ms": round(ms), "false": false}
             elif kind == "memory":
-                if now() < c["started_at"] + 20:
+                if now() < c["started_at"] + c.get("memory_view", 20):
                     raise ValueError("Wacht tot de voorwerpen verdwenen zijn")
                 if not isinstance(value, list) or len(value) > 40:
                     raise ValueError("Ongeldige lijst")
@@ -713,11 +741,20 @@ class Game:
                 if not -90 <= lat <= 90 or not -180 <= lng <= 180:
                     raise ValueError("Ongeldige locatie")
                 value = {"lat": lat, "lng": lng}
+            if draft_revision is not None:
+                if kind not in ("geo", "memory") or type(draft_revision) is not int or not 0 <= draft_revision <= 2**53 - 1:
+                    raise ValueError("Ongeldige voorlopige inzending")
+                drafts = c.setdefault("drafts", {})
+                old = drafts.get(p["id"], {})
+                if draft_revision > old.get("revision", -1):
+                    drafts[p["id"]] = {"value": value, "revision": draft_revision, "time": round((now() - c["started_at"]) * 1000, 3)}
+                    self._save()
+                return {"ok": True}
             c["submissions"][p["id"]] = value
             if kind != "auction":
                 measured = elapsed_ms if elapsed_ms is not None else max(0.0, (now() - c["started_at"]) * 1000)
                 c.setdefault("answer_times", {})[p["id"]] = round(measured, 3)
-            if len(c["submissions"]) == len(self.s["players"]) and (c["kind"] != "reaction" or now() >= max(c["started_at"] + 20, c["go_at"] + 3)):
+            if len(c["submissions"]) == len(self.s["players"]) - len(c.get("exempt", [])) and (c["kind"] != "reaction" or now() >= max(c["started_at"] + 20, c["go_at"] + 3)):
                 if c["kind"] == "rebus":
                     c["phase"] = "reveal_pending"
                     c["ends_at"] = None
@@ -729,12 +766,17 @@ class Game:
     def _finalize(self, c):
         if c["phase"] != "active":
             return
+        for pid, draft in c.pop("drafts", {}).items():
+            if pid not in c["submissions"]:
+                c["submissions"][pid] = draft["value"]
+                c["answer_times"][pid] = draft["time"]
         if c["kind"] == "auction":
             bids = c["submissions"]
             for p in self.s["players"]:
-                bids.setdefault(p["id"], 0)
-            low = min(bids.values())
-            tied = [pid for pid, bid in bids.items() if bid == low]
+                if p["id"] not in c.get("exempt", []):
+                    bids.setdefault(p["id"], 0)
+            target = (max if c["content"].get("mystery") else min)(bids.values())
+            tied = [pid for pid, bid in bids.items() if bid == target]
             if len(tied) > 1:
                 c["tie_ids"] = tied
                 c["phase"] = "tie_reveal"
@@ -835,6 +877,12 @@ class Game:
                 tally = c["aggregate"][pid]
                 correct = choice == actual
                 tally["streak"] = tally["streak"] + 1 if correct else 0
+                elapsed = c.get("answer_times", {}).get(pid, timeout_ms)
+                tally["total_answer_ms"] = tally.get("total_answer_ms", 0.0) + elapsed
+                tally["current_streak_ms"] = tally.get("current_streak_ms", 0.0) + elapsed if correct else 0.0
+                if correct and tally["streak"] >= tally["best_streak"]:
+                    prior = tally.get("best_streak_ms", float("inf")) if tally["streak"] == tally["best_streak"] else float("inf")
+                    tally["best_streak_ms"] = min(prior, tally["current_streak_ms"])
                 tally["best_streak"] = max(tally["best_streak"], tally["streak"])
                 tally["correct" if correct else "wrong"] += 1
                 entry = {"guess": choice, "correct": correct, "streak": tally["streak"],
@@ -892,7 +940,7 @@ class Game:
     def _finish_series(self, c):
         kind, tally = c["kind"], c["aggregate"]
         if kind == "higherlower":
-            values = {pid: (t["correct"], t["best_streak"]) for pid, t in tally.items()}
+            values = {pid: t["best_streak"] for pid, t in tally.items()}
             reverse = True
         elif kind == "minority":
             values = {pid: t["points"] for pid, t in tally.items()}
@@ -928,19 +976,48 @@ class Game:
                         "rounds": copy.deepcopy(c["rounds"])}
         self._complete(c)
 
-    def _finish_auction(self, c, loser_id=None):
-        if loser_id is None:
-            # Slowest valid tap loses; a missing tap loses to any valid tap.
-            slowest = max(c["duel"].get(pid, float("inf")) for pid in c["tie_ids"])
-            loser_id = random.choice([pid for pid in c["tie_ids"] if c["duel"].get(pid, float("inf")) == slowest])
-        self.s["players"] = settle_auction(self.s["players"], c["submissions"], loser_id)
-        highest = max(c["submissions"].values())
-        highest_ids = [pid for pid, bid in c["submissions"].items() if bid == highest]
-        c["results"] = {"bids": c["submissions"].copy(), "loser": loser_id, "duel": c["duel"].copy(),
-                        "duel_ids": c["tie_ids"][:], "auction_winners": sorted(auction_winner_ids(c["submissions"], loser_id)),
-                        "highest_ids": highest_ids, "decider": highest_ids[0] if len(highest_ids) == 1 and c["content"].get("decider_rule") else None,
-                        "choice": None}
+    def _finish_auction(self, c, selected=None):
+        mystery = c["content"].get("mystery", False)
+        bids = c["submissions"]
+        if selected is None:
+            fallback = float("inf")
+            times = {pid: c["duel"].get(pid, fallback) for pid in c["tie_ids"]}
+            deciding_time = (min if mystery else max)(times.values())
+            selected = random.choice([pid for pid, elapsed in times.items() if elapsed == deciding_time])
+        highest_ids = [pid for pid, bid in bids.items() if bid == max(bids.values())]
+        c["results"] = {
+            "bids": bids.copy(), "duel": c["duel"].copy(), "duel_ids": c["tie_ids"][:],
+            "highest_ids": highest_ids, "choice": None,
+        }
+        if mystery:
+            winner = next(p for p in self.s["players"] if p["id"] == selected)
+            paid = bids[selected]
+            winner["budget"] -= paid
+            winner["stats"]["spent"] += paid
+            winner["stats"]["auction_wins"] = winner["stats"].get("auction_wins", 0) + 1
+            winner["joker"] = True
+            for player in self.s["players"]:
+                player["stats"]["bid_total"] = player["stats"].get("bid_total", 0) + bids[player["id"]]
+            c["results"].update(mystery=True, winner=selected, paid=paid, loser=None, prize="DE GOUDEN JOKER – IMMUNITEIT")
+        else:
+            settled = settle_auction([p for p in self.s["players"] if p["id"] in bids], bids, selected)
+            by_id = {p["id"]: p for p in settled}
+            self.s["players"] = [by_id.get(p["id"], p) for p in self.s["players"]]
+            c["results"].update(loser=selected, exempt=c.get("exempt", [])[:],
+                                auction_winners=sorted(auction_winner_ids(bids, selected)),
+                                decider=highest_ids[0] if len(highest_ids) == 1 and c["content"].get("decider_rule") else None)
         self._complete(c)
+
+    def use_joker(self, token, round_id):
+        p = self.player(token)
+        c = self.s["current"]
+        if not p or not p.get("joker") or not c or c["id"] != round_id or c["kind"] != "auction" or c["phase"] != "intro" or c["content"].get("mystery"):
+            raise ValueError("Je kunt de Joker alleen vóór een open veiling inzetten")
+        if len(self.s["players"]) - len(c.get("exempt", [])) <= 1:
+            raise ValueError("Er moet minstens één bieder overblijven")
+        p["joker"] = False
+        c.setdefault("exempt", []).append(p["id"])
+        self._save()
 
     def _complete(self, c):
         if c["kind"] != "auction" and c.get("results", {}).get("ranks") and not c.get("sips_awarded"):
@@ -957,6 +1034,10 @@ class Game:
         c["phase"] = "results"
         c["reveal_at"] = now()
         c["ends_at"] = None
+        if c["kind"] != "auction" and c["results"].get("ranks"):
+            ordered = sorted(c["results"]["ranks"], key=lambda pid: c["results"]["ranks"][pid]["rank"], reverse=True)
+            c["wheel"] = {"players": ordered[:2], "index": 0, "options": self.s["settings"].get("wheel", WHEEL_OPTIONS)[:],
+                          "attempts": [], "open": False, "done": False}
         self.s["history"].append({"id": c["id"], "kind": c["kind"], "number": c["number"], "results": copy.deepcopy(c["results"])})
 
     def public_state(self, token=""):
@@ -981,6 +1062,9 @@ class Game:
                 c.pop("series_items", None)
                 if c["phase"] != "results":
                     c.pop("aggregate", None)
+                drafts = c.pop("drafts", {})
+                if me and me["id"] in drafts:
+                    c["my_draft"] = drafts[me["id"]]
                 hidden = c["phase"] not in ("results", "subresults", "awards")
                 if hidden:
                     c["results"] = None
@@ -990,12 +1074,8 @@ class Game:
                     if c["kind"] == "rebus" and c["phase"] in ("intro", "countdown") and not host:
                         c["content"].pop("clue", None)
                         c["content"].pop("image", None)
-                    if c["phase"] not in ("tie_reveal", "tie_prepare"):
+                    if c["phase"] not in ("tie_reveal", "tie_prepare", "tie_duel"):
                         c["submissions"] = {me["id"]: c["submissions"].get(me["id"])} if me and me["id"] in c["submissions"] else {}
-                    if c["kind"] == "higherlower" and me and me["id"] in c["submissions"] and not c.get("individual_done"):
-                        first, second = c["content"]["first"], c["content"]["second"]
-                        actual = "higher" if int(second["followers"]) > int(first["followers"]) else "lower"
-                        c["my_feedback"] = {"correct": c["submissions"][me["id"]] == actual}
                     if c["kind"] == "perfect20" and c["submissions"]:
                         c["submissions"] = {me["id"]: True}
                     c["attempts"] = {me["id"]: c["attempts"].get(me["id"], [])} if me else {}
@@ -1011,7 +1091,7 @@ class Game:
                             c["content"]["second"].pop("followers", None)
                         for side in ("first", "second"):
                             c["content"][side].pop("source_image", None)
-                    if c["kind"] == "memory" and c["phase"] == "active" and now() >= c["started_at"] + 20:
+                    if c["kind"] == "memory" and c["phase"] == "active" and now() >= c["started_at"] + MEMORY_VIEW:
                         c["content"].pop("items", None)
                         c["content"].pop("cards", None)
                     elif c["kind"] == "memory" and c["phase"] != "active":
@@ -1019,7 +1099,7 @@ class Game:
                         c["content"].pop("cards", None)
                 c["submitted_count"] = (None if c["kind"] == "perfect20" and hidden
                                         else len(self.s["current"]["submissions"]))
-                c["total_count"] = len(self.s["players"])
+                c["total_count"] = len(self.s["players"]) - len(c.get("exempt", []))
                 c["duel_count"] = len(self.s["current"]["duel"])
                 if c["phase"] in ("results", "subresults"):
                     c["submissions"] = self.s["current"]["submissions"]
@@ -1080,12 +1160,71 @@ class Game:
             ("🌍", "De Wereldreiziger", lambda p: p["stats"].get("geo_total") if p["stats"].get("geo_total") is not None else p["stats"]["geo_best"], False, "km"),
             ("🧠", "De Professor", lambda p: p["stats"]["memory_best"], True, "voorwerpen"),
         ]
-        return [{"emoji": emoji, "title": title, "player": winner(fn, rev)["id"],
+        awards = [{"emoji": emoji, "title": title, "player": winner(fn, rev)["id"],
                  "value": fn(winner(fn, rev)), "unit": unit} for emoji, title, fn, rev, unit in rules]
+        for player in ps:
+            challenge = player["stats"].get("singalong")
+            if challenge:
+                passed = challenge["verdict"] == "pass"
+                awards.append({"emoji": "🎤", "title": "René Le Blanc · " + ("geslaagd" if passed else "mislukt"),
+                               "player": player["id"], "value": challenge["penalty"], "unit": "slokken afgetrokken"})
+        return awards
 
     def host_action(self, action, payload):
         with self.lock:
             c = self.s["current"]
+            if action == "wheel_config":
+                options = payload.get("options")
+                if not isinstance(options, list) or not 2 <= len(options) <= 16 or any(not isinstance(item, str) or not 1 <= len(item.strip()) <= 60 for item in options) or not any(not item.startswith("🔄") for item in options):
+                    raise ValueError("Gebruik 2 tot 16 korte vakken, met minstens één gewone uitkomst")
+                self.s["settings"]["wheel"] = [item.strip() for item in options]
+                self._save()
+                return
+            if action in ("wheel_open", "wheel_spin", "wheel_next", "singalong_result", "singalong_start"):
+                if not c or c["phase"] != "results" or c["id"] != payload.get("round_id"):
+                    raise ValueError("Deze uitslag is niet meer actief")
+                r = c["results"]
+                if action.startswith("singalong"):
+                    if not c["content"].get("singalong") or r.get("singalong"):
+                        raise ValueError("Deze challenge is niet beschikbaar")
+                    if action == "singalong_start":
+                        c["singalong_started"] = now()
+                    else:
+                        verdict = payload.get("verdict")
+                        if verdict not in ("pass", "fail") or not c.get("singalong_started") or now() < c["singalong_started"] + 20:
+                            raise ValueError("Laat de challenge eerst uitspelen")
+                        player = next(p for p in self.s["players"] if p["id"] == r["loser"])
+                        penalty = min(5, player["budget"]) if verdict == "fail" else 0
+                        player["budget"] -= penalty
+                        player["stats"]["singalong"] = {"verdict": verdict, "penalty": penalty}
+                        r["singalong"] = copy.deepcopy(player["stats"]["singalong"])
+                else:
+                    wheel = c.get("wheel")
+                    if not wheel or wheel["done"]:
+                        raise ValueError("Dit radmoment is al afgerond")
+                    last = wheel["attempts"][-1] if wheel["attempts"] else None
+                    current_attempt = last if last and last["player"] == wheel["players"][wheel["index"]] else None
+                    if action == "wheel_open":
+                        wheel["open"] = True
+                    elif not wheel["open"]:
+                        raise ValueError("Open eerst het rad")
+                    elif current_attempt and now() < current_attempt["reveal_at"]:
+                        raise ValueError("Het rad draait nog")
+                    elif action == "wheel_spin" and (not current_attempt or current_attempt["outcome"].startswith("🔄")):
+                        index = random.randrange(len(wheel["options"]))
+                        wheel["attempts"].append({"player": wheel["players"][wheel["index"]], "index": index,
+                                                  "outcome": wheel["options"][index], "reveal_at": now() + 5})
+                    elif action == "wheel_next" and current_attempt and not current_attempt["outcome"].startswith("🔄"):
+                        wheel["index"] += 1
+                        wheel["done"] = wheel["index"] == len(wheel["players"])
+                        wheel["open"] = not wheel["done"]
+                    else:
+                        raise ValueError("Draai eerst het rad voor deze speler")
+                    r["wheel_attempts"] = copy.deepcopy(wheel["attempts"])
+                if self.s["history"] and self.s["history"][-1]["id"] == c["id"]:
+                    self.s["history"][-1]["results"] = copy.deepcopy(r)
+                self._save()
+                return
             if action == "start":
                 self.start_round(payload.get("kind"))
                 return
@@ -1100,7 +1239,7 @@ class Game:
                     c["phase"] = "active"
                 if c["phase"] == "tie_duel":
                     self._finish_auction(c)
-                elif c["kind"] == "higherlower":
+                elif c["kind"] == "higherlower" and c.get("individual"):
                     for p in self.s["players"]:
                         pid = p["id"]
                         progress = c["individual"][pid]
@@ -1115,6 +1254,12 @@ class Game:
                                                for pid in c["individual"]}}
                                    for index, item in enumerate(c["series_items"])]
                     self._finish_series(c)
+                elif c["kind"] == "higherlower":
+                    while True:
+                        self._finalize_series_step(c)
+                        self.advance()
+                        if c["phase"] == "results":
+                            break
                 else:
                     self._finalize(c)
                 self._save()
@@ -1128,6 +1273,8 @@ class Game:
                 self.advance()
                 return
             if action == "next":
+                if c and c.get("wheel", {}).get("open"):
+                    raise ValueError("Rond eerst het radmoment af")
                 if c and c["phase"] == "results" and self.s["cursor"] >= len(self.s["schedule"]):
                     self.s["awards_stage"] = 0
                     self._save()
@@ -1135,12 +1282,12 @@ class Game:
                 if not c or c["phase"] in ("results", "subresults"):
                     self.advance()
                     c = self.s["current"]
-                elif c["phase"] != "intro":
+                elif c["phase"] not in ("intro", "auction_rules"):
                     raise ValueError("Wacht op de uitslag of de introductie")
                 if c["phase"] == "intro":
                     if c["kind"] == "geo":
                         self.advance()
-                    else:
+                    elif c["kind"] != "auction":
                         c["auto_intro"] = True
                         c["ends_at"] = now() + 7
                         self._save()
@@ -1269,11 +1416,11 @@ class Game:
                     if normalized(name) not in existing:
                         self.s["players"].append(new_player(name, self.s["settings"]["budget"], True))
             elif action == "assignment":
-                if not c or c["kind"] != "auction" or c["phase"] != "results":
+                if not c or c["kind"] != "auction" or c["phase"] != "results" or not c["results"].get("loser"):
                     raise ValueError("Geen afgeronde veiling")
                 pid = payload.get("id")
-                if not any(p["id"] == pid for p in self.s["players"]):
-                    raise ValueError("Speler niet gevonden")
+                if pid not in c["results"]["bids"] or c["results"].get("singalong"):
+                    raise ValueError("Deze speler kan de opdracht niet overnemen")
                 old = c["results"]["loser"]
                 if old != pid:
                     before_winners = auction_winner_ids(c["results"]["bids"], old)
@@ -1300,7 +1447,7 @@ class Game:
                         self.s["history"][-1]["results"]["loser"] = pid
                         self.s["history"][-1]["results"]["auction_winners"] = sorted(after_winners)
             elif action == "auction_choice":
-                if not c or c["kind"] != "auction" or c["phase"] != "results":
+                if not c or c["kind"] != "auction" or c["phase"] != "results" or not c["results"].get("loser"):
                     raise ValueError("Geen afgeronde veiling")
                 choice = payload.get("choice")
                 if choice not in ("accept", "alternative", "skip"):
@@ -1309,7 +1456,7 @@ class Game:
                 if self.s["history"] and self.s["history"][-1]["id"] == c["id"]:
                     self.s["history"][-1]["results"]["choice"] = choice
             elif action == "change_task":
-                if not c or c["kind"] != "auction" or c["phase"] != "results":
+                if not c or c["kind"] != "auction" or c["phase"] != "results" or not c["results"].get("loser"):
                     raise ValueError("Geen afgeronde veiling")
                 task = str(payload.get("text", "")).strip()[:500]
                 if not task:
@@ -1344,7 +1491,7 @@ class Game:
                 while self.s["room"] == old_room:
                     self.s = default_state()
                 self.s["catalog"], self.s["settings"], self.s["schedule"] = old_catalog, old_settings, schedule()
-                self.s["settings"]["budget"] = 20
+                self.s["settings"]["budget"] = START_SIPS
                 self.s["host_token"] = old_token
                 self.s["mode"] = "live"
             elif action == "import":
@@ -1392,7 +1539,7 @@ class Game:
                     if isinstance(incoming.get("timers"), dict):
                         self.s["settings"]["timers"].update({k: max(20, int(v)) if k == "reaction" else int(v) for k, v in incoming["timers"].items() if k in KINDS and k != "perfect20" and 5 <= int(v) <= 300})
                     self.s["settings"]["timers"]["perfect20"] = 35
-                    self.s["settings"]["timers"]["memory"] = 80
+                    self.s["settings"]["timers"]["memory"] = MEMORY_VIEW + MEMORY_ANSWER
                     if isinstance(incoming.get("series_rounds"), dict):
                         geo_count = int(incoming["series_rounds"].get("geo", 8))
                         if 1 <= geo_count <= len(self.s["catalog"]["geo"]):

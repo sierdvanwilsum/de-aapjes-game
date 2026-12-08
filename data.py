@@ -19,14 +19,17 @@ KINDS = {
     "geo": "GeoGuessr: De Aapjes Edition",
 }
 
-COUNTS = {"auction": 9, "perfect20": 1, "rebus": 1, "higherlower": 1,
-          "reaction": 1, "memory": 1, "closest": 1, "minority": 1, "geo": 1}
+START_SIPS = 3
+MEMORY_VIEW = 120
+MEMORY_ANSWER = 80
+INSTAGRAM_SECONDS = 25
+WHEEL_OPTIONS = ["👟 Adje Schoen", "🦌 Jägermeister", "⚡ STËLZ", "🖤 Salmari",
+                 "🍒 Kersenmix", "🍋 Zure citroenchallenge", "🥤 Alcoholvrije mysterymix",
+                 "🃏 Vrijstelling", "🔄 Nog een keer draaien", "🌶️ Mystery smaakchallenge"]
 
 def schedule():
-    games = ["perfect20", "rebus", "higherlower", "geo", "memory", "closest", "minority", "reaction"]
-    order = [kind for game in games for kind in ("auction", game)] + ["auction"]
-    assert len(order) == 17 and {kind: order.count(kind) for kind in COUNTS} == COUNTS
-    return order
+    return ["perfect20", "rebus", "auction", "higherlower", "geo", "auction",
+            "memory", "closest", "auction", "minority", "reaction", "auction"]
 
 # Values transcribed from the eleven screenshots in bronmateriaal/instagram.
 # Screenshot URLs stay on the host side until a question is revealed: the
@@ -49,15 +52,10 @@ for account in INSTAGRAM_ACCOUNTS:
 
 CATALOG = {
     "auction": [
+        {"title": "Pink Prison", "text": "Draag gedurende 35 minuten de roze handboeien, die je op ieder moment zelf kunt losmaken."},
+        {"title": "Mystery Auction", "text": "Deze keer wint de HOOGSTE bieder!", "mystery": True},
         {"title": "TikTok Challenge", "text": "Maak een TikTok exact na. De speler die de meeste slokken heeft geboden, bepaalt welke TikTok je moet namaken. Je hoeft hem niet te posten.", "decider_rule": "Bepaalt welke TikTok wordt nagemaakt."},
-        {"title": "Instagram Takeover", "text": "Laat je Instagram-profielfoto voor 24 uur bepalen door de speler die de meeste slokken heeft geboden.", "decider_rule": "Bepaalt de tijdelijke Instagram-profielfoto."},
-        {"title": "Restaurant Roulette", "text": "Bel een restaurant dat nog open is om te vertellen dat je .... in je eten hebt gevonden. De Aapjes bepalen samen wat op de puntjes komt."},
-        {"title": "Karaoke Solo", "text": "Voer helemaal zelfstandig een volledig karaokenummer naar eigen keuze uit."},
-        {"title": "Shaffy's Snack", "text": "Eet een hondenbrok van Shaffy."},
-        {"title": "Instagram Like Roulette", "text": "De speler die de meeste slokken heeft geboden, kiest een willekeurige Instagram-post die jij met jouw account moet liken.", "decider_rule": "Kiest welke Instagram-post wordt geliket."},
-        {"title": "Adje Schoen", "text": "De klassieke Adje Schoen."},
-        {"title": "Pink Prison", "text": "Draag het aankomende uur de roze handboeien."},
-        {"title": "Gefeliciteerd!", "text": "Stuur een voice memo in je familiegroep waarin je iemand uitgebreid feliciteert die helemaal niet jarig is."},
+        {"title": "René Le Blanc Challenge", "text": "Zing ‘If I Tell You’ van René Le Blanc. Blijf doorzingen als de muziek tien seconden stilvalt.", "singalong": True},
     ],
     "perfect20": [{"title": "De klok liegt niet"}],
     "rebus": [{"title": "De originele caption", "clue": "Los de beeldrebus op", "image": "/bronmateriaal/rebus/voetbalrebus.png", "caption_image": "/bronmateriaal/rebus/originele-instagram-caption.png", "answers": ["Bro net uit de bios #captain amarica #sival wat"]}],
@@ -137,5 +135,5 @@ CATALOG["geo"] = merge_personal_geo(CATALOG["geo"])
 
 TEST_NAMES = ["Sem", "Milan", "Bram", "Jurre", "Daan", "Niek", "Cas", "Timo", "Luuk"]
 
-DEFAULT_TIMERS = {"auction": 30, "perfect20": 35, "rebus": 300, "higherlower": 10,
-                  "reaction": 25, "memory": 80, "closest": 30, "minority": 25, "geo": 40}
+DEFAULT_TIMERS = {"auction": 30, "perfect20": 35, "rebus": 300, "higherlower": INSTAGRAM_SECONDS,
+                  "reaction": 25, "memory": MEMORY_VIEW + MEMORY_ANSWER, "closest": 30, "minority": 25, "geo": 40}

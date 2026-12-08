@@ -121,13 +121,15 @@ const sipRewards=[7,6,5,4,3,3,2,1,0,0];
 function sipRewardGuide() {
   return `<div class="sip-reward-guide">${(state?.sip_rewards||sipRewards).map((amount,index)=>`<span><b>${index+1}e</b> +${amount} 🍺</span>`).join('')}</div><p class="muted">Virtuele slokken om bij de volgende Auction mee te bieden. Alcoholvrij is gelijkwaardig; deelname blijft vrijwillig.</p>`;
 }
-rules.higherlower='Je krijgt twee accounts te zien. Van het eerste weet je het aantal volgers. Kies of het volgende account meer of minder volgers heeft. Een fout antwoord zet je huidige streak op nul; je hoogste streak blijft staan. Je hebt tien seconden per vraag.';
+rules.higherlower='Iedereen krijgt dezelfde vergelijking en heeft 25 seconden om hoger of lager te kiezen. De langste streak wint.';
 rules.closest='Vier schatvragen vormen samen één spel. Per vraag zie je de afwijking en krijg je vraagpunten voor je positie. De host start de volgende vraag. Pas het gezamenlijke eindklassement levert slokken op.';
 window.renderIntro = function(c) {
-  const short={perfect20:'Stop de timer zo dicht mogelijk bij 20 seconden, zonder de timer te zien.',rebus:'Los binnen vijf minuten de rebus op. De snelste met het juiste antwoord wint.',higherlower:'Raad wie meer Instagram-volgers heeft en behaal de langste streak.',geo:'Bekijk het beeldmateriaal op de tv en raad waar het is opgenomen.',memory:'Onthoud zoveel mogelijk en beantwoord de vragen.',closest:'Schat het juiste antwoord. Degene die over alle vragen het beste presteert, wint.',minority:'Kies het antwoord waarvan jij denkt dat de minste Aapjes het kiezen.',reaction:'Druk zo snel mogelijk wanneer het scherm groen wordt.'};
+  const short={perfect20:'Stop de timer zo dicht mogelijk bij 20 seconden, zonder de timer te zien.',rebus:'Los binnen vijf minuten de rebus op. De snelste met het juiste antwoord wint.',higherlower:'Raad binnen 25 seconden wie meer volgers heeft. Bouw de langste streak op.',geo:'Bekijk het beeldmateriaal op de tv en raad waar het is opgenomen.',memory:'Onthoud de woorden in twee minuten. Daarna heb je 80 seconden om ze in te voeren.',closest:'Schat het juiste antwoord. Degene die over alle vragen het beste presteert, wint.',minority:'Kies het antwoord waarvan jij denkt dat de minste Aapjes het kiezen.',reaction:'Druk zo snel mogelijk wanneer het scherm groen wordt.'};
   const title=c.kind==='auction'?`Auction ${c.auction_number||c.number} · ${esc(c.content.title||'De opdracht')}`:esc(state.kinds[c.kind]);
   const head=`<header class="intro-head"><span class="eyebrow">SPEL ${c.number}</span><h1>${title}</h1></header>`;
-  if(c.kind==='auction')return `${head}<section class="intro-simple auction-intro"><p>${esc(c.content.text)}</p><small>Bied geheim met slokken bier. Het laagste bod moet de opdracht uitvoeren.</small></section>`;
+  if(c.phase==='auction_rules') return `${head}<section class="intro-simple auction-intro"><h2>Zo werkt bieden</h2><p>Bied geheim met je virtuele slokken. Bij een open veiling krijgt de laagste bieder de opdracht en betaalt de rest het eigen bod.</p><small>Bij gelijk laagste bod beslist het groene reactieduel.</small></section>`;
+  if(c.kind==='auction'&&c.content.mystery)return mysteryStage(c);
+  if(c.kind==='auction')return `${head}<section class="intro-simple auction-intro"><p>${esc(c.content.text)}</p><small>Bied geheim met slokken bier. De laagste bieder krijgt de opdracht.</small>${screen==='player'&&playerOf(state.me)?.joker?'<button class="btn" data-action="use-joker">🃏 Zet je Joker in</button>':''}${c.exempt?.includes(state.me)?'<p>🃏 Je bent vrijgesteld voor deze veiling.</p>':''}</section>`;
   return `${head}<section class="intro-simple"><p>${esc(short[c.kind])}</p></section>`;
 };
 
@@ -141,6 +143,7 @@ window.roundHead = function(c) {
 
 const previousCountdown = window.renderCountdown;
 window.renderCountdown = function(c) {
+  if(c.kind==='auction'&&c.content.mystery)return mysteryStage(c);
   if(c.kind==='minority') return `${roundHead(c)}<section class="card wine center"><div class="eyebrow">Maak je klaar</div><div class="countdown" data-countdown>${remaining(c)}</div>${minorityPair(c.content)}</section>`;
   if(c.kind==='rebus') return `${roundHead(c)}<section class="card wine center"><div class="eyebrow">De rebus verschijnt na GO</div><div class="countdown" data-countdown>${remaining(c)}</div></section>`;
   if(c.kind !== 'perfect20') return previousCountdown(c);
@@ -167,6 +170,7 @@ function feedbackBanner(good,title,detail='') {
 }
 function personalOutcome(c,me) {
   const r=c.results, d=r?.detail?.[me.id];
+  if(r?.mystery||r?.exempt?.includes(me.id))return '';
   if(!r||r.skipped) return '';
   if(c.kind==='auction') {
     const paid=r.loser===me.id?0:r.bids[me.id]??0;
@@ -219,28 +223,36 @@ function renderGeoPreview(c, tv) {
   return `${roundHead(c)}<section class="card wine center geo-tv-preview"><div class="eyebrow">Eerst samen kijken · locatie ${c.step_index+1} van ${c.series_total}</div><h2 class="section-title">Waar zijn de Aapjes?</h2>${geoMedia(c.content,'preview')}${c.content.video||localVideo?'<div class="geo-media-controls"><button class="btn geo-sound-button" data-action="play-geo-video">▶ Speel met geluid</button><button class="btn secondary" data-action="pause-geo-video">⏸ Pauze</button><button class="btn secondary" data-action="restart-geo-video">↻ Opnieuw</button><label class="geo-volume">🔊 Volume <input id="geo-volume" type="range" min="0" max="100" value="100" aria-label="Videogeluid"></label><span id="geo-playback-status" role="status">Geluid staat klaar</span></div>':''}<p class="muted">Bekijk samen de video. Daarna start de host de gokfase op de telefoons; de timer loopt nu nog niet.</p></section>`;
 }
 function liveMeta(c, showCount=true) {
-  return `<div class="meta-row"><span class="timer" data-timer>${remaining(c)}s</span>${showCount?`<span class="pill">${c.submitted_count}/${c.total_count} klaar</span>`:''}</div>`;
+  return `<div class="meta-row"><span class="timer" data-timer>${remaining(c)}s</span>${showCount?`<span class="pill" data-live-count>${c.submitted_count}/${c.total_count} klaar</span>`:''}</div>`;
 }
 function memoryTiming(c, at=Date.now()/1000+serverOffset) {
-  const viewing=at<c.started_at+20;
-  return {viewing, seconds:Math.max(0,Math.ceil((viewing?c.started_at+20:c.ends_at)-at))};
+  const viewing=at<c.started_at+(c.memory_view||20);
+  return {viewing, seconds:Math.max(0,Math.ceil((viewing?c.started_at+(c.memory_view||20):c.ends_at)-at))};
 }
 function memoryMeta(c) {
   const phase=memoryTiming(c);
-  return `<div class="meta-row memory-meta"><span class="pill" data-memory-label>${phase.viewing?'Woorden verdwijnen over':'Tijd om in te vullen'}</span><span class="timer" data-memory-timer>${phase.seconds}s</span><span class="pill">${c.submitted_count}/${c.total_count} klaar</span></div>`;
+  return `<div class="meta-row memory-meta"><span class="pill" data-memory-label>${phase.viewing?'Woorden verdwijnen over':'Tijd om in te vullen'}</span><span class="timer" data-memory-timer>${phase.seconds}s</span><span class="pill" data-live-count>${c.submitted_count}/${c.total_count} klaar</span></div>`;
 }
 
 const previousRenderActive = window.renderActive;
 window.renderActive = function(c, me) {
   if(c.phase==='tie_duel') return previousRenderActive(c, me);
   if(c.kind==='higherlower'&&c.my_feedback?.reveal) return `${roundHead(c)}<section class="card wine center">${feedbackBanner(c.my_feedback.correct,c.my_feedback.correct?'Goed geraden!':'Fout geraden',`Huidige streak: ${c.my_feedback.streak} · hoogste streak: ${c.my_feedback.best_streak}`)}${renderVersus(c.content,true)}<p>Volgende account verschijnt vanzelf...</p></section>`;
+  if(c.exempt?.includes(me.id))return `${roundHead(c)}<p class="center">🃏 Je Joker geeft je vrijstelling.</p>`;
   const answered=Object.prototype.hasOwnProperty.call(c.submissions,me.id);
   if(answered) return `${roundHead(c)}${waiting(c)}`;
   if(c.kind==='perfect20') return `${roundHead(c)}<section class="card center blind-timer"><div class="eyebrow">Vertrouw op je gevoel</div><div class="blind-orbit" aria-hidden="true">⏱️</div><div class="eyebrow" data-go-message>${Date.now()/1000+serverOffset<c.started_at?'Klaar voor GO...':'GO!'}</div><button class="stop-button" data-action="stop20" ${Date.now()/1000+serverOffset<c.started_at?'disabled':''}>STOP</button><p class="muted">De tijd wordt pas na afloop onthuld.</p></section>`;
-  if(c.kind==='memory') return `${roundHead(c)}${memoryMeta(c)}<section class="card"><div id="memory-items" class="memory-grid">${memoryCards(c.content)}</div><div id="memory-answer" class="hidden"><textarea id="memory-text" placeholder="Vul hier je antwoorden in..." aria-label="Jouw herinnerde woorden">${esc(answer)}</textarea><button class="btn full" data-action="submit-memory" style="margin-top:12px">Bevestig antwoorden</button></div></section>`;
+  if(c.kind==='memory') {
+    if(memoryRound!==c.id){
+      memoryRound=c.id;
+      memoryWords=c.my_draft?.value||[];
+    }
+    const {viewing}=memoryTiming(c);
+    return `${roundHead(c)}${memoryMeta(c)}<section class="card"><div id="memory-items" class="memory-grid ${viewing?'':'hidden'}">${viewing?memoryCards(c.content):''}</div><div id="memory-answer" class="${viewing?'hidden':''}"><p id="memory-added" aria-live="polite">${esc(memoryWords.join(' · '))}</p><textarea id="memory-text" placeholder="Vul hier je antwoorden in..." aria-label="Jouw herinnerde woorden">${esc(answer)}</textarea><button class="btn full" data-action="add-memory">Toevoegen</button></div></section>`;
+  }
   if(c.kind==='minority') return `${roundHead(c)}${liveMeta(c)}<section class="card wine center"><p class="prompt small-prompt">${esc(c.content.question)}</p>${minorityPair(c.content,true)}<p class="muted">Tik op jouw keuze. Niemand ziet je antwoord vóór de onthulling.</p></section>`;
   if(c.kind==='higherlower') {const first=esc(accountName(c.content.first)),second=esc(accountName(c.content.second));return `${roundHead(c)}${liveMeta(c)}<section class="card wine"><p class="center prompt small-prompt">Heeft <strong>${second}</strong> meer of minder volgers dan <strong>${first}</strong>?</p>${renderVersus(c.content,false)}<div class="choice-grid"><button class="choice" data-choice="higher">📈 ${second} heeft MEER dan ${first}</button><button class="choice" data-choice="lower">📉 ${second} heeft MINDER dan ${first}</button></div><p class="center muted">Ook na een fout antwoord speel je de volgende vraag mee.</p></section>`;}
-  if(c.kind==='geo') return `${roundHead(c)}${liveMeta(c)}<section class="card"><p class="center prompt small-prompt">Waar was dit?</p><div id="geo-map" class="geo-map" data-map="play"></div><p id="pin-label" class="muted center">Tik op de kaart om je pin te plaatsen.</p><button class="btn full" data-action="submit-geo">Bevestig locatie</button></section>`;
+  if(c.kind==='geo') return `${roundHead(c)}${liveMeta(c)}<section class="card"><p class="center prompt small-prompt">Waar was dit?</p><div id="geo-map" class="geo-map" data-map="play"></div><p id="pin-label" class="muted center">${pin?'Pin opgeslagen zodra je verbinding hebt.':'Tik op de kaart om je pin te plaatsen.'}</p><button class="btn full" data-action="submit-geo">Bevestig locatie</button></section>`;
   const base=previousRenderActive(c,me);
   if(c.kind==='rebus'&&lastAnswerFeedback?.key===c.id+':'+(c.step_index||0)&&lastAnswerFeedback.good===false) return feedbackBanner(false,'Fout antwoord','Probeer het opnieuw.')+base;
   return base;
@@ -249,7 +261,8 @@ window.renderActive = function(c, me) {
 const previousTVActive = window.renderTVActive;
 window.renderTVActive = function(c) {
   if(c.kind==='minority') return `${roundHead(c)}${liveMeta(c)}<section class="card wine center"><p class="prompt small-prompt">${esc(c.content.question)}</p>${minorityPair(c.content)}<p class="muted">Kies op je telefoon welke optie de kleinste groep krijgt.</p></section>`;
-  if(c.kind==='higherlower') return `${roundHead(c)}<section class="card wine center"><h2 class="section-title">Iedereen speelt zijn eigen Instagramreeks</h2><p>${c.submitted_count}/${c.total_count} spelers klaar. Het gezamenlijke klassement verschijnt wanneer iedereen klaar is.</p></section>`;
+  if(c.kind==='higherlower')return `${roundHead(c)}<section class="card wine center instagram-stage">${liveMeta(c)}${renderVersus(c.content,false)}</section>`;
+  if(c.phase==='active'&&c.content.mystery)return mysteryStage(c);
   if(c.kind==='perfect20'&&c.phase==='active') return `${roundHead(c)}<section class="card wine center blind-tv"><div class="blind-orbit" aria-hidden="true">⏱️</div><p class="prompt small-prompt">Iedereen volgt zijn eigen verborgen klok.</p><p class="muted">De tijden blijven geheim tot de onthulling.</p></section>`;
   if(c.kind==='reaction') return `${roundHead(c)}<section class="card wine center">${liveMeta(c)}<div class="big-tap reaction-tv">WACHT OP GROEN</div><p class="muted">Wacht op groen en tik dan zo snel mogelijk op je telefoon.</p></section>`;
   if(c.kind==='memory') return `${roundHead(c)}${memoryMeta(c)}<section class="card wine"><div id="memory-items" class="memory-grid">${memoryCards(c.content)}</div><div id="memory-answer" class="hidden center"><h2 class="section-title">Woorden verdwenen!</h2><p>Vul nu zoveel mogelijk woorden in op je telefoon.</p></div></section>`;
@@ -360,22 +373,28 @@ function renderControl() {
   else if(!c) action='<button class="btn full" data-host="next">START SPEL →</button>';
   else if(c.phase==='results') action=`<button class="btn full" data-host="next">${state.cursor>=state.schedule_count?'START AWARD SHOW':'VOLGENDE RONDE'} →</button>`;
   else if(c.phase==='reveal_pending') action='<button class="btn full" data-host="advance">TOON RESULTATEN →</button>';
+  else if(c.phase==='subresults'&&c.kind==='higherlower') action='<p class="control-guide">De reeks gaat automatisch verder.</p>';
   else if(c.phase==='subresults') action=`<button class="btn full" data-host="${c.step_index+1===c.series_total?'advance':'next'}">${c.step_index+1===c.series_total?'TOON EINDKLASSEMENT':c.kind==='geo'?'VOLGENDE RONDE':'VOLGENDE VRAAG'} →</button>`;
   else if(c.phase==='tie_reveal') {action='<button class="btn full" data-host="advance">Toon uitleg beslissingsduel →</button>';guide='Alle biedingen en de spelers met het laagste bod zijn zichtbaar.';}
   else if(c.phase==='tie_prepare') {action=`<button class="btn full" data-host="start_duel" ${Date.now()/1000+serverOffset<c.prepare_until?'disabled':''}>Start beslissingsduel →</button>`;guide='Alle biedingen zijn zichtbaar. Spelers krijgen minimaal acht seconden voorbereiding.';}
   else if(c.phase==='paused') action='<button class="btn full" data-host="resume">Hervat spel →</button>';
   else if(c.kind==='geo'&&c.phase==='preview') {action='<button class="btn full" data-host="advance">Start gokfase op telefoons →</button>';guide=c.content.video?'Speel eerst de video met geluid af. De timer begint pas na jouw klik.':'Bekijk eerst de foto samen. De timer begint pas na jouw klik.';}
+  else if(c.phase==='auction_rules') action='<button class="btn full" data-host="advance">TOON OPDRACHT →</button>';
+  else if(c.phase==='intro'&&c.kind==='auction') action='<button class="btn full" data-host="advance">START BIEDINGEN →</button>';
   else if(c.phase==='intro') action=`<button class="btn full" data-host="next" ${c.auto_intro?'disabled':''}>${c.auto_intro?'SPEL BEGINT…':'START SPEL →'}</button>`;
   else if(c.phase==='countdown') action='<button class="btn full" disabled>De ronde begint vanzelf…</button>';
   else if(c.phase==='active') action=`<button class="btn full" data-host="finish_round">${c.kind==='auction'?'SLUIT BIEDINGEN':'TOON RESULTATEN'} →</button>`;
   else {action='<button class="btn full" disabled>Wacht op de uitslag…</button>';}
   const canFinish=c&&(['active','reveal_pending','tie_duel'].includes(c.phase)||(c.phase==='paused'&&['active','tie_duel'].includes(c.previous_phase)));
   const finishButton=c?`<button class="btn secondary small" data-host="finish_round" ${canFinish?'':'disabled title="Start eerst de speelronde"'}>${c.phase==='results'?'Ronde afgerond':'Ronde afronden'}</button>`:'';
-  const auctionChoice=c?.kind==='auction'&&c.phase==='results'?`<div class="card auction-choice"><div class="eyebrow">Opdracht</div><p>${esc(nameOf(c.results.loser))} heeft het laagst geboden en moet de opdracht uitvoeren.</p><div class="button-row"><button class="btn secondary small" data-action="auction-choice" data-auction-choice="accept">Opdracht gedaan</button><button class="btn secondary small" data-action="auction-choice" data-auction-choice="skip">Sla over</button></div></div>`:'';
+  const auctionChoice=c?.kind==='auction'&&c.phase==='results'&&c.results?.loser&&!c.content.singalong?`<div class="card auction-choice"><div class="eyebrow">Opdracht</div><p>${esc(nameOf(c.results.loser))} heeft het laagst geboden en moet de opdracht uitvoeren.</p><div class="button-row"><button class="btn secondary small" data-action="auction-choice" data-auction-choice="accept">Opdracht gedaan</button><button class="btn secondary small" data-action="auction-choice" data-auction-choice="skip">Sla over</button></div></div>`:'';
   const extra=(awards?'<button class="btn secondary small" data-host="awards_reset">Sluit Award Show</button>':`${c?.phase==='results'?'<button class="btn secondary small" data-host="replay">Speel opnieuw</button>':''}${c&&['active','countdown','tie_duel'].includes(c.phase)?'<button class="btn secondary small" data-host="pause">Pauzeer</button>':''}${finishButton}${c&&c.phase!=='results'?'<button class="btn secondary small" data-host="skip">Sla spel over</button>':''}`)+'<button class="btn secondary small" data-action="test-sound">🔊 Test tv-geluid</button>';
   const playerToken=localStorage.getItem('aapjes-player-token');
   const playerPanel=playerToken?`<details id="control-player-panel" class="control-player"><summary>📱 Speel zelf mee op deze laptop</summary><p class="muted">Hier kun je als je aangemelde speler antwoorden. Klap dit dicht wanneer de tv gespiegeld wordt, zodat je keuze geheim blijft.</p><iframe id="control-player-frame" title="Jouw spelerpagina" src="/?screen=player&amp;room=${encodeURIComponent(state.room)}"></iframe></details>`:`<p class="muted">Wil je zelf meespelen? Open de spelerpagina op je telefoon en meld je aan met je eigen naam.</p>`;
-  return `<div class="control-layout" data-room="${esc(state.room)}"><section id="control-stage" data-stage-key="${esc(c?.kind==='geo'&&c.phase==='preview'?c.id+':'+c.step_index+':'+(c.content.local_file||'')+':'+localGeoVersion:'')}" class="control-stage" aria-label="Live tv-presentatie">${renderTV()}</section><aside class="control-dock card"><div class="eyebrow">Live regie · kamer ${esc(state.room)}</div><h2 id="control-title" class="section-title">${awards?'De grote finale':c?`Spel ${c.number} · ${esc(state.kinds[c.kind])}`:'De kerstshow'}</h2><p id="control-status" class="muted">${c?.series_total>1?`${c.kind==='geo'?'Locatie':'Vraag'} ${c.step_index+1} van ${c.series_total} · `:''}${awards?'Prijsuitreiking':c?esc(phaseName(c.phase)):'Lobby'} · alle schermen verbonden</p><div id="control-actions" class="control-actions">${action}${auctionChoice}<p class="muted control-guide">${guide}</p></div>${renderLocalGeoPanel()}<details id="control-extra" class="control-extra"><summary>Extra regie en instellingen</summary><div class="control-extra-buttons">${extra}</div><div class="control-links"><a class="btn secondary small" href="/?screen=host" target="_blank" rel="noopener">Bewerk inhoud en instellingen</a><a class="btn secondary small" href="/?screen=player&amp;room=${encodeURIComponent(state.room)}" target="_blank" rel="noopener">Open spelerpagina</a><a class="btn secondary small" href="/?screen=tv" target="_blank" rel="noopener">Tv zonder knoppen</a></div></details>${playerPanel}</aside></div>`;
+  if(c?.phase==='results'&&!awards&&c.wheel?.open)action=wheelControls(c);
+  else if(c?.phase==='results'&&!awards&&c.wheel&&!c.wheel.done)action+='<button class="btn full secondary" data-action="wheel_open">OPEN WHEEL OF DOOM</button>';
+  if(c?.phase==='results'&&c.content.singalong&&!c.results?.skipped&&!awards)action=singalongControls(c)+action;
+  return `<div class="control-layout" data-room="${esc(state.room)}"><section id="control-stage" data-stage-key="${esc(c?.kind==='geo'&&c.phase==='preview'?c.id+':'+c.step_index+':'+(c.content.local_file||'')+':'+localGeoVersion:'')}" class="control-stage" aria-label="Live tv-presentatie">${renderTV()}</section><aside class="control-dock card"><div class="eyebrow">Live regie · kamer ${esc(state.room)}</div><h2 id="control-title" class="section-title">${awards?'De grote finale':c?`Spel ${c.number} · ${esc(state.kinds[c.kind])}`:'De kerstshow'}</h2><p id="control-status" class="muted">${c?.series_total>1?`${c.kind==='geo'?'Locatie':'Vraag'} ${c.step_index+1} van ${c.series_total} · `:''}${awards?'Prijsuitreiking':c?esc(phaseName(c.phase)):'Lobby'} · alle schermen verbonden</p><div id="control-actions" class="control-actions">${action}${auctionChoice}<p class="muted control-guide">${guide}</p></div>${backgroundControls()}${renderLocalGeoPanel()}<details id="control-extra" class="control-extra"><summary>Extra regie en instellingen</summary><div class="control-extra-buttons">${extra}</div><div class="control-links"><a class="btn secondary small" href="/?screen=host" target="_blank" rel="noopener">Bewerk inhoud en instellingen</a><a class="btn secondary small" href="/?screen=player&amp;room=${encodeURIComponent(state.room)}" target="_blank" rel="noopener">Open spelerpagina</a><a class="btn secondary small" href="/?screen=tv" target="_blank" rel="noopener">Tv zonder knoppen</a></div></details>${playerPanel}</aside></div>`;
 }
 const previousHost = window.renderHost;
 window.renderHost = function() {
@@ -395,16 +414,16 @@ window.adminOverview = function() {
   return previousOverview();
 };
 const previousPhaseName = window.phaseName;
-window.phaseName = function(phase) { return phase==='preview'?'samen kijken':phase==='subresults'?'tussenstand':phase==='reveal_pending'?'klaar voor onthulling':previousPhaseName(phase); };
+window.phaseName = function(phase) { return phase==='auction_rules'?'veilinguitleg':phase==='preview'?'samen kijken':phase==='subresults'?'tussenstand':phase==='reveal_pending'?'klaar voor onthulling':previousPhaseName(phase); };
 const previousSettings = window.adminSettings;
 window.adminSettings = function() {
   let html=previousSettings();
   html=html.replace(/(<input type="number" min="5" max="300" data-timer-kind="perfect20" value=")\d+("\s*)>/, (_, start, end) => `${start}35${end} disabled>`);
   html=html.replace(/(<input type="number" min="5" max="300" data-timer-kind="rebus" value=")\d+("\s*)>/, (_, start, end) => `${start}300${end} disabled>`);
-  html=html.replace(/(<input type="number" min="5" max="300" data-timer-kind="memory" value=")\d+("\s*)>/, (_, start, end) => `${start}80${end} disabled>`);
+  html=html.replace(/(<input type="number" min="5" max="300" data-timer-kind="memory" value=")\d+("\s*)>/, (_, start, end) => `${start}200${end} disabled>`);
   html=html.replace('min="5" max="300" data-timer-kind="reaction"', 'min="20" max="300" data-timer-kind="reaction"');
   html=html.replace('<div class="card span-12"><h2 class="section-title">Importeren', `<div class="card span-12"><h2 class="section-title">Minigames met meerdere rondes</h2><p>Minority Game heeft altijd zes vragen. GeoGuessr telt afstanden op en geeft pas na de laatste locatie slokken.</p><label>GeoGuessr-locaties per spel<input id="geo-round-count" type="number" min="1" max="${state.admin.catalog.geo.length}" value="${state.admin.settings.series_rounds?.geo||8}"></label></div><div class="card span-12"><h2 class="section-title">Importeren`);
-  return html;
+  return html+`<section class="card"><h2 class="section-title">Wheel of Doom</h2><label for="wheel-options">Eén vak per regel. Begin een herkansing met 🔄.</label><textarea id="wheel-options" rows="10">${esc((state.admin.settings.wheel||[]).join('\n'))}</textarea><button class="btn" data-action="save-wheel">Bewaar vakken</button></section>`;
 };
 const previousField = window.renderField;
 window.renderField = function(path,label,type='text') {
@@ -472,8 +491,8 @@ function finalPerformance(c,p) {
   if(c.kind==='geo')return `<b>Totaal ${distance(d.total_km)}</b>${(d.distances||[]).map((km,index)=>`<span>${index+1}: ${distance(km)}</span>`).join('')}`;
   return '';
 }
-function renderFinalSipResults(c,tv=false) {
-  const perfect20=c.kind==='perfect20';
+function renderFinalSipResults(c,tv=false,compact=false) {
+  const perfect20=!compact&&c.kind==='perfect20', showPerformance=tv&&['perfect20','geo','reaction'].includes(c.kind);
   const ranked=[...state.players].sort((a,b)=>(c.results.ranks?.[a.id]?.rank??999)-(c.results.ranks?.[b.id]?.rank??999));
   const rows=ranked.map(p=>{
     const rank=c.results.ranks?.[p.id]?.rank, earned=c.results.sips?.[p.id];
@@ -481,9 +500,9 @@ function renderFinalSipResults(c,tv=false) {
     const deviation=performance.answer==null?'—':seconds(performance.deviation??Math.abs(Number(performance.answer)-20));
     const before=earned==null?p.budget:p.budget-earned;
     const budget=earned==null?`${p.budget}`:`<b data-budget-from="${before}" data-budget-to="${p.budget}">${p.budget}</b>`;
-    return `<div class="final-sips-row ${rank===1?'is-winner':''}" role="row"><span class="final-rank" role="cell">${rank===1?'🥇':rank===2?'🥈':rank===3?'🥉':`${rank??'—'}.`}</span><span class="final-player" role="cell">${avatar(p,'small')}${perfect20&&!tv?`<span class="final-player-text"><b>${esc(p.name)}</b><small>${stop} · afwijking ${deviation}</small></span>`:`<b>${esc(p.name)}</b>`}</span>${perfect20&&tv?`<span class="final-metric final-stop" role="cell">${stop}</span><span class="final-metric final-deviation" role="cell">${deviation}</span>`:tv?`<span class="final-metric ${c.kind==='geo'||c.kind==='closest'?'final-metric-series':''}" role="cell">${finalPerformance(c,p)}</span>`:''}<strong class="final-earned" role="cell">${earned==null?'—':earned?`+${earned}`:'0'} <span aria-label="slokken">🍺</span></strong><strong class="final-budget" role="cell">${budget} <span aria-label="slokken">🍺</span></strong></div>`;
+    return `<div class="final-sips-row ${rank===1?'is-winner':''}" role="row"><span class="final-rank" role="cell">${rank===1?'🥇':rank===2?'🥈':rank===3?'🥉':`${rank??'—'}.`}</span><span class="final-player" role="cell">${avatar(p,'small')}${perfect20&&!tv?`<span class="final-player-text"><b>${esc(p.name)}</b><small>${stop} · afwijking ${deviation}</small></span>`:`<b>${esc(p.name)}</b>`}</span>${perfect20&&tv?`<span class="final-metric final-stop" role="cell">${stop}</span><span class="final-metric final-deviation" role="cell">${deviation}</span>`:showPerformance?`<span class="final-metric ${c.kind==='geo'||c.kind==='closest'?'final-metric-series':''}" role="cell">${finalPerformance(c,p)}</span>`:''}<strong class="final-earned" role="cell">${earned==null?'—':earned?`+${earned}`:'0'} <span aria-label="slokken">🍺</span></strong><strong class="final-budget" role="cell">${budget} <span aria-label="slokken">🍺</span></strong></div>`;
   }).join('');
-  return `<section class="final-sips ${tv?'has-performance':''} ${c.kind==='geo'?'is-geo':''} ${perfect20?'is-perfect20':''}" aria-label="Einduitslag ${esc(state.kinds[c.kind])}"><header class="final-sips-title"><span class="eyebrow">EINDUITSLAG</span><h2>🏆 ${esc(state.kinds[c.kind])}</h2></header><div class="final-sips-table" role="table"><div class="final-sips-columns" role="row"><span role="columnheader">Positie</span><span role="columnheader">Aapje</span>${perfect20&&tv?'<span role="columnheader">Stoptijd</span><span role="columnheader">Afwijking</span>':tv?'<span role="columnheader">Prestatie</span>':''}<span role="columnheader">Verdiend</span><span role="columnheader">Budget</span></div>${rows}</div></section>`;
+  return `<section class="final-sips ${showPerformance?'has-performance':''} ${c.kind==='geo'?'is-geo':''} ${perfect20?'is-perfect20':''}" aria-label="Einduitslag ${esc(state.kinds[c.kind])}"><header class="final-sips-title"><span class="eyebrow">EINDUITSLAG</span><h2>🏆 ${esc(state.kinds[c.kind])}</h2></header><div class="final-sips-table" role="table"><div class="final-sips-columns" role="row"><span role="columnheader">Positie</span><span role="columnheader">Aapje</span>${perfect20&&tv?'<span role="columnheader">Stoptijd</span><span role="columnheader">Afwijking</span>':showPerformance?'<span role="columnheader">Prestatie</span>':''}<span role="columnheader">Verdiend</span><span role="columnheader">Budget</span></div>${rows}</div></section>`;
 }
 function renderTVSubresults(c) {
   const r=c.results, step=c.step_index+1;
@@ -501,11 +520,11 @@ function renderTVSubresults(c) {
   }
   if(c.kind==='minority') {
     const groups=[0,1].map(index=>`<div class="subshow-choice ${r.minority===index?'minority-winner':''}">${c.content.images?.[index]?`<img src="${esc(c.content.images[index])}" alt="${esc(c.content.options[index])}">`:''}<h3>${esc(c.content.options[index])} · ${r.counts[index]}</h3><div>${r.groups[index].map(id=>`<span>${avatar(playerOf(id),'small')} ${esc(nameOf(id))}</span>`).join('')}</div></div>`).join('<strong class="subshow-vs">VS</strong>');
-    return `${head}<p class="subshow-question">${esc(c.content.question)}</p><div class="subshow-choices">${groups}</div><p class="subshow-verdict">${r.minority==null?'Geen minderheid':'De minderheid wint deze vraag'}</p>`;
+    return `${head}<p class="subshow-question">${esc(c.content.question)}</p><div class="subshow-choices">${groups}</div><p class="subshow-verdict">${r.minority==null?(r.counts[0]===r.counts[1]?'GELIJKSPEL – GEEN WINNAARS':'Geen minderheid'):'De minderheid wint deze vraag'}</p>`;
   }
   const verdict=`${esc(accountName(c.content.second))}: ${Number(c.content.second.followers).toLocaleString('nl-NL')} volgers`;
   const rows=players.map(p=>{const d=r.detail?.[p.id]||{};return `<div class="subshow-row">${avatar(p,'small')}<b>${esc(p.name)}</b><strong>${d.guess==null?'Geen antwoord':d.correct?'✅ Goed':'❌ Fout'}</strong></div>`;}).join('');
-  return `${head}<div class="subshow-answer"><span>${esc(accountName(c.content.first))}: ${Number(c.content.first.followers).toLocaleString('nl-NL')} volgers</span><strong>${verdict}</strong></div><section class="subshow-list">${rows}</section>`;
+  return `${head}<div class="instagram-stage">${renderVersus(c.content,true)}</div><div class="subshow-answer"><span>${esc(accountName(c.content.first))}: ${Number(c.content.first.followers).toLocaleString('nl-NL')} volgers</span><strong>${verdict}</strong></div><section class="subshow-list">${rows}</section>`;
 }
 function compactTVResults(c) {
   const r=c.results, players=[...state.players], auction=c.kind==='auction';
@@ -515,7 +534,7 @@ function compactTVResults(c) {
     const loser=playerOf(r.loser), highest=Math.max(...Object.values(r.bids)), highestPlayers=players.filter(p=>r.bids[p.id]===highest), decider=playerOf(r.decider);
     const sharedDeciders=c.content.decider_rule&&highestPlayers.length>1;
     const role=sharedDeciders?`<div class="tv-result-hero decider"><strong>👑 DE BEPALERS</strong><div class="tv-shared-avatars">${highestPlayers.map(p=>avatar(p,'small')).join('')}</div><b>${highestPlayers.map(p=>esc(p.name)).join(' · ')}</b><span>Gelijk hoogste bod: ${highest} slokken</span><small>Jullie bepalen samen. ${esc(c.content.decider_rule)}</small></div>`:decider?`<div class="tv-result-hero decider"><strong>👑 DE BEPALER</strong>${avatar(decider,'large')}<b>${esc(decider.name)}</b><span>Hoogste bod: ${highest} slokken</span><small>${esc(c.content.decider_rule)}</small></div>`:`<div class="tv-result-hero decider"><strong>👑 HOOGSTE BOD</strong><b>${highestPlayers.map(p=>esc(p.name)).join(' · ')}</b><span>${highest} slokken</span></div>`;
-    const rows=players.sort((a,b)=>r.bids[a.id]-r.bids[b.id]||a.name.localeCompare(b.name)).map(p=>{const paid=p.id===r.loser?0:r.bids[p.id],duel=r.duel_ids?.includes(p.id)?` · ⚡ ${r.duel?.[p.id]==null?'geen tik':`${Math.round(r.duel[p.id])} ms`}`:'';return `<div class="tv-compact-row ${p.id===r.loser?'lowest':''} ${p.id===r.decider?'highest':''}">${avatar(p,'small')}<b>${esc(p.name)}</b><span>${r.bids[p.id]} geboden · −${paid} betaald${duel}</span><strong>🍺 ${p.budget+paid} → <b data-budget-from="${p.budget+paid}" data-budget-to="${p.budget}">${p.budget}</b></strong></div>`;}).join('');
+    const rows=players.sort((a,b)=>r.bids[a.id]-r.bids[b.id]||a.name.localeCompare(b.name)).map(p=>{const paid=p.id===r.loser?0:r.bids[p.id]??0,duel=r.duel_ids?.includes(p.id)?` · ⚡ ${r.duel?.[p.id]==null?'geen tik':`${Math.round(r.duel[p.id])} ms`}`:'';return `<div class="tv-compact-row ${p.id===r.loser?'lowest':''} ${p.id===r.decider?'highest':''}">${avatar(p,'small')}<b>${esc(p.name)}</b><span>${r.exempt?.includes(p.id)?'🃏 Vrijgesteld':r.bids[p.id]+' geboden · −'+paid+' betaald'+duel}</span><strong>🍺 ${p.budget+paid} → <b data-budget-from="${p.budget+paid}" data-budget-to="${p.budget}">${p.budget}</b></strong></div>`;}).join('');
     return `${head}<div class="tv-result-heroes"><div class="tv-result-hero lowest"><strong>🙈 DE LUL · LAAGSTE BOD</strong>${avatar(loser,'large')}<b>${esc(loser.name)}</b><span>${r.bids[loser.id]} slokken · moet de opdracht uitvoeren</span></div>${role}</div><div class="tv-compact-task">${esc(c.content.text)}</div><div class="tv-compact-grid tv-auction-grid">${rows}</div><div class="tv-result-note">${r.duel_ids?.length?`⚡ Reactieduel tussen ${r.duel_ids.map(nameOf).map(esc).join(' en ')} · `:''}🍺 Virtuele slokken.</div>`;
   }
   return renderFinalSipResults(c,true);
@@ -531,9 +550,18 @@ window.personalOutcome = function(c,me) {
   return `<div class="feedback-card feedback-good sip-personal"><strong>${rank?`#${rank} · `:''}🍺 +${earned} slokken verdiend</strong><span>🍺 Jouw budget: ${me.budget-earned} → ${me.budget} slokken voor de volgende Auction</span></div>${base}`;
 };
 window.renderResults = function(c,tv) {
+  if(c.phase==='results'&&c.results?.mystery)return mysteryResult(c,tv);
+  if(tv&&c.phase==='results'&&c.wheel?.open)return wheelStage(c);
+  if(tv&&c.phase==='results'&&c.kind==='rebus'&&c.results&&!c.results.skipped)return renderFinalSipResults(c,tv)+rebusReveal(c);
   if(tv&&c.phase==='subresults'&&c.results&&['geo','closest','minority','higherlower'].includes(c.kind))return renderTVSubresults(c);
-  if(c.phase==='results'&&c.results&&!c.results.skipped&&c.kind!=='auction')return renderFinalSipResults(c,tv);
+  if(c.phase==='results'&&c.results&&!c.results.skipped&&c.kind!=='auction'){
+    const result=renderFinalSipResults(c,false,tv);
+    return tv&&['perfect20','geo','reaction'].includes(c.kind)
+      ? result+performanceDisclosure(c)
+      : result;
+  }
   if(tv&&c.phase==='results'&&c.results&&!c.results.skipped)return compactTVResults(c);
+  if(c.phase==='results'&&c.results?.exempt?.includes(state.me))return compactTVResults(c);
   const html=previousRewardResults(c,tv);
   if(c.phase!=='results'||!c.results||c.results.skipped) return html;
   const x=c.content, lines=[];
@@ -619,3 +647,154 @@ function playFinaleCue(kind, step) {
 }
 
 if(state) render();
+
+function mysteryStage(c) {
+  return `${roundHead(c)}<section class="mystery-stage center">${c.phase==='active'?liveMeta(c):c.phase==='countdown'?`<div class="countdown" data-countdown>${remaining(c)}</div>`:''}<div class="mystery-gift" aria-hidden="true">🎁<b>?</b></div><h2>Deze keer wint de HOOGSTE bieder!</h2><p>De prijs blijft geheim. Alleen de winnaar betaalt zijn bod.</p></section>`;
+}
+function mysteryResult(c,tv) {
+  const r=c.results, winner=playerOf(r.winner);
+  return `${roundHead(c)}<section class="mystery-stage center"><div class="game-emoji">🃏</div><h2>${esc(r.prize||'DE GOUDEN JOKER – IMMUNITEIT')}</h2>${avatar(winner,'large')}<p><b>${esc(winner?.name)}</b> wint en betaalt ${r.paid} slokken.</p><p>Gebruik de Joker vóór een volgende open veiling om die over te slaan.</p><div class="mystery-bids">${state.players.map(p=>`<span>${esc(p.name)} · ${r.bids[p.id]} geboden · 🍺 ${p.budget}${p.joker?' 🃏':''}</span>`).join('')}</div></section>`;
+}
+function performanceDisclosure(c) {
+  const title={perfect20:'Bekijk stoptijden en afwijkingen',geo:'Bekijk alle afstanden',reaction:'Bekijk reactietijden'}[c.kind];
+  return `<details class="performance-details" data-result-id="${esc(c.id)}"><summary aria-label="${title}">${title}</summary>${renderFinalSipResults(c,true)}</details>`;
+}
+function rebusReveal(c) {
+  return `<details class="rebus-result-details" data-result-id="${esc(c.id)}" ${state.players.length<=5?'open':''}><summary>Onthul de originele Instagram-caption en antwoorden</summary><div class="rebus-result-body">${c.content.caption_image?`<img src="${esc(c.content.caption_image)}" alt="Originele Instagram-caption van Reyer">`:''}<div><b>${esc(c.content.answers?.[0])}</b>${state.players.map(p=>{const d=c.results.detail?.[p.id];return `<p><strong>${esc(p.name)}</strong> · ${d?.seconds==null?'Niet opgelost':seconds(d.seconds)} · ${(d?.attempts||[]).map(attempt=>`${attempt.correct?'✓':'✗'} ${esc(attempt.value)}`).join(' · ')}</p>`;}).join('')}</div></div></details>`;
+}
+
+function wheelAttempt(c) {
+  const wheel=c.wheel, last=wheel.attempts.at(-1);
+  return last?.player===wheel.players[wheel.index]?last:null;
+}
+function wheelControls(c) {
+  const attempt=wheelAttempt(c), spinning=attempt&&attempt.reveal_at>Date.now()/1000+serverOffset;
+  if(spinning)return '<button class="btn full" data-wheel-wait disabled>HET RAD DRAAIT…</button>';
+  if(!attempt||attempt.outcome.startsWith('🔄'))return '<button class="btn full" data-action="wheel_spin">DRAAI HET RAD</button>';
+  return `<button class="btn full" data-action="wheel_next">${c.wheel.index+1<c.wheel.players.length?'VOLGENDE SPELER':'TERUG NAAR UITSLAG'}</button>`;
+}
+function wheelStage(c) {
+  const {options,players,index}=c.wheel, player=playerOf(players[index]), attempt=wheelAttempt(c);
+  const arc=360/options.length, colors=['#812342','#315346','#a05d26','#50315b'];
+  const gradient=options.map((_,i)=>`${colors[i%4]} ${i*arc}deg ${(i+1)*arc}deg`).join(',');
+  const left=attempt?Math.max(0,attempt.reveal_at-Date.now()/1000-serverOffset):0;
+  const angle=attempt?1800-(attempt.index+.5)*arc:0;
+  return `<section class="wheel-stage center"><h2>Wheel of Doom</h2><div class="wheel-person">${avatar(player,'small')} <b>${esc(player?.name)}</b></div><div class="wheel-pointer">▼</div><div class="wheel-disc ${left?'wheel-spinning':''}" style="background:conic-gradient(${gradient});--wheel-angle:${angle}deg;--wheel-duration:${left}s">${options.map((label,i)=>`<span style="--label-angle:${(i+.5)*arc}deg">${esc(label)}</span>`).join('')}</div><h3 data-wheel-outcome ${left?'hidden':''}>${esc(attempt?.outcome||'Klaar om te draaien?')}</h3><p>Drinken is optioneel. Kies gerust een alcoholvrije of andere challenge.</p></section>`;
+}
+
+let backgroundAudio=null, backgroundWanted=false, backgroundVolume=.13, singalongAudio=null, singalongFile='', challengePlaying=false, challengeReady=false, challengeTimers=[];
+function backgroundControls() {
+  return `<details class="music-controls"><summary>🎄 Kerstmuziek</summary><button class="btn secondary small" data-action="toggle-background">${backgroundWanted?'Zet muziek uit':'Zet muziek aan'}</button> <button class="btn secondary small" data-action="choose-background">Kies audiobestand</button><label>Volume <input type="range" min="0" max="1" step=".01" value="${backgroundVolume}" data-background-volume></label></details>`;
+}
+function refreshBackground() {
+  if(!backgroundAudio)return;
+  const video=document.querySelector('[data-geo-video]');
+  const geoPlaying=video&&!video.paused&&!video.ended;
+  const wheel=state?.current?.wheel?.open && wheelAttempt(state.current);
+  const wheelPlaying=wheel&&wheel.reveal_at>Date.now()/1000+serverOffset;
+  if(backgroundWanted&&!challengePlaying&&!geoPlaying&&!wheelPlaying&&state?.awards_stage<0)backgroundAudio.play().catch(()=>{});
+  else backgroundAudio.pause();
+}
+function audioPicker(onPick) {
+  const input=document.createElement('input');
+  input.type='file';
+  input.accept='audio/*,.mp3,.m4a,.wav,.ogg';
+  input.onchange=()=>{if(input.files[0])onPick(input.files[0]);};
+  input.click();
+}
+function setLocalAudio(old,file) {
+  if(old){old.pause();if(old.src.startsWith('blob:'))URL.revokeObjectURL(old.src);}
+  return new Audio(URL.createObjectURL(file));
+}
+function singalongControls(c) {
+  const verdict=c.results?.singalong;
+  if(verdict)return `<p><strong>${verdict.verdict==='pass'?'Geslaagd':'Mislukt'}</strong> · ${verdict.penalty} slokken afgetrokken</p>`;
+  return `<button class="btn secondary" data-action="choose-singalong">${singalongFile?esc(singalongFile):'Kies lokaal audiobestand'}</button><button class="btn full secondary" data-action="play-singalong" ${singalongAudio&&!challengePlaying?'':'disabled'}>${challengePlaying?'CHALLENGE SPEELT…':'START ZANGCHALLENGE'}</button><div class="button-row"><button class="btn small secondary" data-action="singalong-pass" ${challengeReady?'':'disabled'}>Geslaagd</button><button class="btn small secondary" data-action="singalong-fail" ${challengeReady?'':'disabled'}>Mislukt</button></div>`;
+}
+function stopSingalong() {
+  for(const timer of challengeTimers)clearTimeout(timer);
+  challengeTimers=[];
+  if(singalongAudio){singalongAudio.pause();singalongAudio.muted=false;}
+  challengePlaying=false;
+  refreshBackground();
+}
+async function playSingalong(c) {
+  const audio=singalongAudio;
+  if(!audio||challengePlaying)return;
+  if(!Number.isFinite(audio.duration)||audio.duration<=20){notify('Kies een afspeelbaar fragment van meer dan 20 seconden.');return;}
+  challengeReady=false;
+  challengePlaying=true;
+  audio.currentTime=0;
+  audio.muted=false;
+  refreshBackground();
+  try{
+    await audio.play();
+    if(!await host('singalong_start',{round_id:c.id}))throw Error('Challenge kon niet starten.');
+    const started=performance.now();
+    const update=()=>{
+      if(state.current?.id!==c.id){stopSingalong();return;}
+      audio.muted=audio.currentTime>=10&&audio.currentTime<20;
+      const ready=audio.currentTime>=20&&performance.now()-started>=20000;
+      if(ready&&!challengeReady){challengeReady=true;render();}
+      if(audio.ended||(ready&&audio.currentTime>=30)){stopSingalong();render();}
+    };
+    const interval=setInterval(update,50);
+    challengeTimers=[interval];
+    render();
+  }catch(error){stopSingalong();notify(error.message);}
+}
+if(screen==='host')document.addEventListener('click',async event=>{
+  if(!event.target.closest('[data-action="save-wheel"]'))return;
+  const options=$('#wheel-options').value.split('\n').map(option=>option.trim()).filter(Boolean);
+  if(await host('wheel_config',{options}))notify('Vakken bewaard.');
+});
+if(screen==='control'){
+  document.addEventListener('click',async event=>{
+    const button=event.target.closest('button[data-action]');
+    if(!button)return;
+    const action=button.dataset.action, c=state?.current;
+    if(action==='toggle-background'){
+      backgroundAudio ||= new Audio('/christmas-loop.wav');
+      backgroundAudio.loop=true;
+      backgroundAudio.volume=backgroundVolume;
+      backgroundWanted=!backgroundWanted;
+      button.textContent=backgroundWanted?'Zet muziek uit':'Zet muziek aan';
+      refreshBackground();
+    }else if(action==='choose-background'){
+      audioPicker(file=>{
+        backgroundAudio=setLocalAudio(backgroundAudio,file);
+        backgroundAudio.loop=true;
+        backgroundAudio.volume=backgroundVolume;
+        backgroundWanted=true;
+        button.textContent='Wijzig audiobestand';
+        const toggle=$('[data-action="toggle-background"]');
+        if(toggle)toggle.textContent='Zet muziek uit';
+        refreshBackground();
+      });
+    }else if(action==='choose-singalong'){
+      audioPicker(file=>{singalongAudio=setLocalAudio(singalongAudio,file);singalongFile=file.name;render();});
+    }else if(action==='play-singalong'){
+      await playSingalong(c);
+    }else if(action==='singalong-pass'||action==='singalong-fail'){
+      if(await host('singalong_result',{round_id:c.id,verdict:action==='singalong-pass'?'pass':'fail'})){
+        stopSingalong();challengeReady=false;
+      }
+    }else if(['wheel_open','wheel_spin','wheel_next'].includes(action)){
+      button.disabled=true;
+      if(action==='wheel_spin'){playTone(360,.3);if(backgroundAudio)backgroundAudio.pause();}
+      if(!await host(action,{round_id:c.id}))button.disabled=false;
+    }
+  });
+  document.addEventListener('input',event=>{
+    if(!event.target.matches('[data-background-volume]'))return;
+    backgroundVolume=Number(event.target.value);
+    if(backgroundAudio)backgroundAudio.volume=backgroundVolume;
+  });
+  setInterval(()=>{
+    if(!state)return;
+    const c=state.current, attempt=c?.wheel?.open&&wheelAttempt(c);
+    const reveal=attempt&&attempt.reveal_at<=Date.now()/1000+serverOffset;
+    if(reveal&&document.querySelector('[data-wheel-wait]')){playTone(870,.4);render();}
+    refreshBackground();
+  },300);
+}
