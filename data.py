@@ -27,6 +27,23 @@ WHEEL_OPTIONS = ["👟 Adje Schoen", "🦌 Jägermeister", "⚡ STËLZ", "🖤 S
                  "🍒 Kersenmix", "🍋 Zure citroenchallenge", "🥤 Alcoholvrije mysterymix",
                  "🃏 Vrijstelling", "🔄 Nog een keer draaien", "🌶️ Mystery smaakchallenge"]
 
+FORTUNE_OPTIONS = (
+    ("+2 biedslokken", 30, "add2"),
+    ("+1 biedslok", 20, "add1"),
+    ("4 slokken uitdelen", 20, "share4"),
+    ("2 slokken uitdelen", 25, "share2"),
+    ("Joker voor een toekomstige veiling", 0, "joker"),
+    ("Hint van de quizmaster", 15, "hint"),
+    ("Steel 2 biedslokken van een andere Aap", 20, "steal"),
+    ("Laat 3 biedslokken van een andere Aap verdwijnen", 30, "remove"),
+    ("Helaas, niets gewonnen", 10, "none"),
+    ("Nog een keer draaien", 20, "reroll"),
+    ("Shotje naar keuze", 10, "shot"),
+)
+
+SINGALONG_TEXT = ("Zing 'If I Tell You' van René Le Blanc. Blijf doorzingen wanneer de muziek tien seconden stilvalt. "
+                  "Zit je ernaast wanneer de muziek terugkomt? Dan draai je aan het Wheel of Doom.")
+
 def schedule():
     return ["perfect20", "rebus", "auction", "higherlower", "geo", "auction",
             "memory", "closest", "auction", "minority", "reaction", "auction"]
@@ -55,7 +72,7 @@ CATALOG = {
         {"title": "Pink Prison", "text": "Draag gedurende 35 minuten de roze handboeien, die je op ieder moment zelf kunt losmaken."},
         {"title": "Mystery Auction", "text": "Deze keer wint de HOOGSTE bieder!", "mystery": True},
         {"title": "TikTok Challenge", "text": "Maak een TikTok exact na. De speler die de meeste slokken heeft geboden, bepaalt welke TikTok je moet namaken. Je hoeft hem niet te posten.", "decider_rule": "Bepaalt welke TikTok wordt nagemaakt."},
-        {"title": "René Le Blanc Challenge", "text": "Zing ‘If I Tell You’ van René Le Blanc. Blijf doorzingen als de muziek tien seconden stilvalt.", "singalong": True},
+        {"title": "René Le Blanc Challenge", "text": SINGALONG_TEXT, "singalong": True},
     ],
     "perfect20": [{"title": "De klok liegt niet"}],
     "rebus": [{"title": "De originele caption", "clue": "Los de beeldrebus op", "image": "/bronmateriaal/rebus/voetbalrebus.png", "caption_image": "/bronmateriaal/rebus/originele-instagram-caption.png", "answers": ["Bro net uit de bios #captain amarica #sival wat"]}],

@@ -38,6 +38,11 @@ assert(resetConfirm.includes('nieuwe roomcode')&&resetConfirm.includes('3 slokke
 const auctionTie={id:'auction-tie',kind:'auction',number:1,content:{text:'Testopdracht',decider_rule:'Kies samen de opdracht.'},phase:'tie_reveal',submissions:{a:0,b:0},tie_ids:['a','b'],duel:{},results:null};
 controlGeo.setState(mkState(auctionTie));
 assert(controlGeo.renderControl().includes('beslissingsduel'),'Host mist het reactieduel na een gelijk laagste bod');
+const openTie=controlGeo.renderControl();
+assert(openTie.includes('Gelijk laagste bod')&&!openTie.includes('${c.content'),'Veilingscherm toont een letterlijke templatevariabele');
+auctionTie.content.mystery=true;
+assert(controlGeo.renderControl().includes('Gelijk hoogste bod'),'Mysteryduel mist hoogste bod');
+delete auctionTie.content.mystery;
 auctionTie.phase='tie_prepare';auctionTie.prepare_until=Date.now()/1000-1;
 assert(controlGeo.renderControl().includes('Start beslissingsduel'),'Host kan de groene knop niet starten');
 const auctionPhone=makeApp('player');auctionTie.phase='tie_duel';auctionTie.go_at=Date.now()/1000+3;auctionTie.ends_at=auctionTie.go_at+7;auctionTie.duel_count=0;
@@ -92,7 +97,7 @@ for(const screen of ['player','tv']) {
       assert(!app.renderTVActive(c).includes('data-timer'),'TV toont verborgen klok');
     }
     if(kind==='auction') {const auctionIntro=app.renderIntro(c),auctionPlay=app.renderActive(c,p1);assert(auctionIntro.includes('intro-head')&&!auctionIntro.includes('SPELREGELS')&&!auctionIntro.includes('competitiepunten'),'Auction-uitleg is niet compact');assert(auctionPlay.includes('Je biedt met slokken bier')&&auctionPlay.includes('Je hebt nog 27 slokken')&&!auctionPlay.includes('Alternatief:'),'Auction biedt niet duidelijk met slokken bier');}
-    if(kind==='reaction') assert(app.renderTVActive(c).includes('reaction-tv'),'Reaction-spanning ontbreekt op tv');
+    if(kind==='reaction') assert(app.renderTVActive(c).includes('reaction-tv')&&!app.renderTVActive(c).includes('data-timer')&&!app.renderActive(c,p1).includes('data-timer'),'Reaction toont een klok of mist rood/groen');
     if(kind==='memory') {
       assert(app.renderActive(c,p1).includes('placeholder="Vul hier je antwoorden in..."'),'Memory placeholder fout');
       assert(app.renderActive(c,p1).includes('data-memory-timer')&&app.renderTVActive(c).includes('data-memory-timer'),'Memory heeft geen aparte klok op telefoon of tv');
@@ -139,6 +144,10 @@ for(const screen of ['player','tv']) {
     else if(kind==='closest')c.results={detail:{a:{points:40,answers:[detail.a]},b:{points:0,answers:[detail.b]}},ranks,rounds:[{content,detail}]};
     else c.results={detail,ranks};
     if(kind!=='auction')c.results.sips={a:7,b:6};
+    if(kind==='rebus'){
+      assert(app.renderResults(c,true).includes('rebus-reveal'),'De grote captiononthulling ontbreekt');
+      c.rebus_ranking=true;
+    }
     const html=app.renderResults(c,true);assert(html&&html.length>50,'Geen uitslag voor '+kind);rendered++;
     if(kind!=='auction')assert(html.includes('final-sips')&&html.includes('data-budget-from="20"')&&html.includes('data-budget-to="27"')&&html.includes('+7')&&!/competitiepunten|spelpunten|40 spelpunten/.test(html),'Uniforme slokkenuitslag ontbreekt');
     if(kind!=='auction')assert(app.personalOutcome(c,p1)===''&&app.renderResults(c,false).includes('final-sips'),'Telefoon toont geen uniforme slokkenuitslag');
@@ -177,7 +186,7 @@ for(const screen of ['player','tv']) {
   assert(app.adminSettings().includes('data-timer-kind="perfect20" value="35" disabled'),'Perfect 20 limiet onjuist');
   app.setState(mkState(null));
   assert(app.renderControl().includes('Open spelerpagina'),'Gecombineerde regie mist spelerlink');
-  assert(app.renderControl().includes('START SPEL'),'Gecombineerde regie mist hostbediening');
+  assert(app.renderControl().includes('VOLGENDE SPEL'),'Gecombineerde regie mist hostbediening');
   assert(app.renderControl().includes('Test tv-geluid'),'Tv-regie mist de geluidstest');
   app.setContent('higherlower',sample.catalog.higherlower[0]);
   assert(app.renderField('photo','Profielfoto','image').includes('Kies uit bronmateriaal'),'Foto kiezer ontbreekt');
@@ -193,7 +202,7 @@ for(const kind of Object.keys(shortInstructions)) {
   const game={id:'ten-'+kind,kind,number:1,phase:'intro',content:sample.catalog[kind][0],step_index:0,series_total:kind==='geo'?7:kind==='closest'?4:kind==='minority'?6:1};
   const app=makeApp('control');app.setState({...mkState(game),players:tenPlayers});
   assert(app.renderIntro(game).includes(shortInstructions[kind]),'Korte uitleg onjuist voor '+kind);
-  game.phase='results';game.results={ranks:Object.fromEntries(tenPlayers.map((p,i)=>[p.id,{rank:i+1,points:100-i}])),sips:Object.fromEntries(tenPlayers.map((p,i)=>[p.id,[7,6,5,4,3,3,2,1,0,0][i]]))};
+  game.phase='results';if(kind==='rebus')game.rebus_ranking=true;game.results={ranks:Object.fromEntries(tenPlayers.map((p,i)=>[p.id,{rank:i+1,points:100-i}])),sips:Object.fromEntries(tenPlayers.map((p,i)=>[p.id,[7,6,5,4,3,3,2,1,0,0][i]]))};
   if(kind==='perfect20')game.results.detail=Object.fromEntries(tenPlayers.map((p,i)=>[p.id,i===9?{answer:null,deviation:null}:{answer:20+(i+1)/1000,deviation:(i+1)/1000}]));
   const html=app.renderControl();
   assert((html.split('<details class="performance-details"')[0].match(/class=\"final-sips-row/g)||[]).length===10,'Niet alle tien spelers zichtbaar voor '+kind);

@@ -2,6 +2,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from data import CATALOG, schedule
@@ -135,7 +136,8 @@ class SeriesTests(unittest.TestCase):
     def test_simple_host_next_runs_geo_video_guess_result_then_next_video(self):
         self.game.start_round("geo")
         c = self.game.s["current"]
-        self.game.host_action("next", {})
+        self.assertEqual(c["phase"], "intro")
+        self.game.host_action("advance", {})
         self.assertEqual(c["phase"], "preview")
         self.assertIsNone(c["ends_at"])
         self.game.host_action("advance", {})
@@ -152,27 +154,24 @@ class SeriesTests(unittest.TestCase):
         self.assertEqual(c["step_index"], 1)
         self.game.host_action("advance", {})
         self.assertEqual(c["phase"], "active")
-        self.assertEqual([p["score"] for p in self.game.s["players"]], [0, 0, 0])
 
-    def test_simple_host_next_auto_starts_other_games(self):
-        self.game.host_action("next", {})
-        c = self.game.s["current"]
-        self.assertEqual(c["kind"], "perfect20")
-        self.assertEqual(c["phase"], "intro")
-        self.assertTrue(c["auto_intro"])
-        c["ends_at"] = now() - 1
-        self.game.tick()
-        self.assertEqual(c["phase"], "countdown")
-        c["ends_at"] = now() - 1
-        self.game.tick()
-        self.assertEqual(c["phase"], "active")
-        c["phase"] = "results"
-        c["results"] = {"skipped": True}
-        self.game.host_action("next", {})
-        following = self.game.s["current"]
-        self.assertEqual(following["kind"], "rebus")
-        self.assertEqual(following["phase"], "intro")
-        self.assertTrue(following["auto_intro"])
+    def test_next_keeps_every_game_on_intro_until_host_starts(self):
+        for kind in schedule():
+            if self.game.s["current"] is not None:
+                self.game.host_action("skip", {})
+            self.game.host_action("next", {})
+            c = self.game.s["current"]
+            self.assertEqual(c["kind"], kind)
+            self.assertIn(c["phase"], ("intro", "auction_rules"))
+            with patch("engine.now", return_value=now()+100):
+                self.game.tick()
+                self.assertIsNone(c["ends_at"])
+            if c["phase"] == "auction_rules":
+                self.game.host_action("advance", {})
+                self.assertEqual(c["phase"], "intro")
+            self.game.host_action("advance", {})
+            expected = {"geo": "preview", "reaction": "active"}.get(kind, "countdown")
+            self.assertEqual(c["phase"], expected)
 
     def test_geo_skips_unpinned_or_unconfirmed_personal_locations(self):
         original = self.game.s["catalog"]["geo"]

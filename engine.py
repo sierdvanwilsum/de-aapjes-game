@@ -14,7 +14,7 @@ from datetime import date
 from pathlib import Path
 
 from data import CATALOG, DEFAULT_TIMERS, INSTAGRAM_ACCOUNTS, KINDS, TEST_NAMES, amsterdam_today, merge_personal_geo, replace_recap_geo, schedule
-from data import START_SIPS, MEMORY_VIEW, MEMORY_ANSWER, INSTAGRAM_SECONDS, WHEEL_OPTIONS
+from data import START_SIPS, MEMORY_VIEW, MEMORY_ANSWER, INSTAGRAM_SECONDS, WHEEL_OPTIONS, FORTUNE_OPTIONS, SINGALONG_TEXT
 from series import GEO_TIMEOUT_KM, SERIES_KINDS, higherlower_sequence, memory_results, rank_values
 
 def now():
@@ -87,14 +87,24 @@ def default_state():
             "history": [], "settings": {"budget": START_SIPS, "wheel": WHEEL_OPTIONS[:], "points": [10, 7, 5, 3, 1, 0],
                                       "timers": DEFAULT_TIMERS.copy(), "series_rounds": {"geo": 7, "minority": 6},
                                       "sound": True},
-            "awards_stage": -1, "revision": 0, "schema_version": 9,
+            "awards_stage": -1, "revision": 0, "schema_version": 10,
             "session_id": secrets.token_urlsafe(16), "mode": "test"}
 
 def migrate_state(state):
     """Keep old scores/history while updating only future content and schedule."""
     version = state.get("schema_version", 1)
-    if version >= 9:
+    if version >= 10:
         return False
+    if version == 9:
+        current = state.get("current") or {}
+        if current.get("phase") == "intro":
+            current.pop("auto_intro", None)
+            current["ends_at"] = None
+        for item in [*state["catalog"].get("auction", []), current.get("content", {})]:
+            if item.get("singalong"):
+                item["text"] = SINGALONG_TEXT
+        state["schema_version"] = 10
+        return True
     if version == 8:
         state["catalog"]["auction"] = copy.deepcopy(CATALOG["auction"])
         state["settings"]["budget"] = START_SIPS
@@ -106,7 +116,7 @@ def migrate_state(state):
                 remaining.remove(kind)
         state["schedule"] = past + remaining
         state["schema_version"] = 9
-        return True
+        return migrate_state(state)
     if version == 7:
         catalog = state.setdefault("catalog", {})
         catalog["geo"] = replace_recap_geo(catalog.get("geo", []))
@@ -335,6 +345,8 @@ class Game:
         with self.lock:
             if self.s["current"] and self.s["current"]["phase"] not in ("results", "awards"):
                 raise ValueError("Ronde is nog bezig")
+            if (self.s["current"] or {}).get("wheel", {}).get("open"):
+                raise ValueError("Rond eerst het radmoment af")
             if len(self.s["players"]) < 2:
                 raise ValueError("Minimaal twee spelers nodig")
             if any(p.get("claimable") for p in self.s["players"]):
@@ -429,6 +441,8 @@ class Game:
                 if c["kind"] == "geo":
                     c["phase"] = "preview"
                     c["ends_at"] = None
+                elif c["kind"] == "reaction":
+                    self._activate(c)
                 else:
                     c["phase"] = "countdown"
                     c["ends_at"] = now() + 3
@@ -494,7 +508,8 @@ class Game:
             duration = max(20, duration)
         c["ends_at"] = c["started_at"] + duration
         if c["kind"] == "reaction":
-            c["go_at"] = c["started_at"] + random.uniform(7, 12)
+            c["go_at"] = c["started_at"] + random.uniform(10, 20)
+            c["ends_at"] = max(c["ends_at"], c["go_at"] + 7)
         if c["kind"] == "memory":
             c["memory_view"] = MEMORY_VIEW
         if c["kind"] == "higherlower":
@@ -561,14 +576,11 @@ class Game:
             if not c or c["phase"] == "paused":
                 return
             changed = False
-            if c["phase"] == "intro" and c.get("auto_intro") and now() >= c["ends_at"]:
-                c["auto_intro"] = False
-                c["phase"] = "countdown"
-                c["ends_at"] = now() + 3
-                changed = True
-            elif c["phase"] == "countdown" and now() >= c["ends_at"]:
+            if c["phase"] == "countdown" and now() >= c["ends_at"]:
                 self._activate(c)
                 changed = True
+            elif c["phase"] == "results":
+                changed = self._reveal_wheel_reward(c)
             elif c["phase"] == "active" and c["kind"] == "higherlower" and c.get("individual"):
                 changed = self._tick_higherlower(c)
             elif c["phase"] == "subresults" and c["kind"] == "higherlower" and now() >= c["reveal_at"] + 4:
@@ -587,7 +599,7 @@ class Game:
                         if p["bot"] and p["id"] not in c["submissions"] and p["id"] not in c.get("exempt", []):
                             c["submissions"][p["id"]] = self._bot_answer(c, p)
                             changed = True
-                all_done = len(c["submissions"]) == len(self.s["players"]) - len(c.get("exempt", []))
+                all_done = self._all_submitted(c)
                 reaction_ready = c["kind"] != "reaction" or now() >= max(c["started_at"] + 20, c["go_at"] + 3)
                 if now() >= c["ends_at"] or (all_done and reaction_ready):
                     if c["kind"] == "rebus":
@@ -754,7 +766,7 @@ class Game:
             if kind != "auction":
                 measured = elapsed_ms if elapsed_ms is not None else max(0.0, (now() - c["started_at"]) * 1000)
                 c.setdefault("answer_times", {})[p["id"]] = round(measured, 3)
-            if len(c["submissions"]) == len(self.s["players"]) - len(c.get("exempt", [])) and (c["kind"] != "reaction" or now() >= max(c["started_at"] + 20, c["go_at"] + 3)):
+            if self._all_submitted(c) and (c["kind"] != "reaction" or now() >= max(c["started_at"] + 20, c["go_at"] + 3)):
                 if c["kind"] == "rebus":
                     c["phase"] = "reveal_pending"
                     c["ends_at"] = None
@@ -1008,15 +1020,25 @@ class Game:
                                 decider=highest_ids[0] if len(highest_ids) == 1 and c["content"].get("decider_rule") else None)
         self._complete(c)
 
+    def _all_submitted(self, c):
+        if len(c["submissions"]) != len(self.s["players"]) - len(c.get("exempt", [])):
+            return False
+        # A Joker holder can still withdraw a bid until the host or timer closes the auction.
+        return not (c["kind"] == "auction" and not c["content"].get("mystery") and
+                    any(p.get("joker") and not p["bot"] for p in self.s["players"]))
+
     def use_joker(self, token, round_id):
         p = self.player(token)
         c = self.s["current"]
-        if not p or not p.get("joker") or not c or c["id"] != round_id or c["kind"] != "auction" or c["phase"] != "intro" or c["content"].get("mystery"):
-            raise ValueError("Je kunt de Joker alleen vóór een open veiling inzetten")
+        if not p or not p.get("joker") or not c or c["id"] != round_id or c["kind"] != "auction" or c["phase"] not in ("intro", "active") or c["content"].get("mystery"):
+            raise ValueError("Je kunt de Joker alleen inzetten zolang de open veiling niet gesloten is")
         if len(self.s["players"]) - len(c.get("exempt", [])) <= 1:
             raise ValueError("Er moet minstens één bieder overblijven")
         p["joker"] = False
         c.setdefault("exempt", []).append(p["id"])
+        c["submissions"].pop(p["id"], None)
+        if c["phase"] == "active" and self._all_submitted(c):
+            self._finalize(c)
         self._save()
 
     def _complete(self, c):
@@ -1036,9 +1058,33 @@ class Game:
         c["ends_at"] = None
         if c["kind"] != "auction" and c["results"].get("ranks"):
             ordered = sorted(c["results"]["ranks"], key=lambda pid: c["results"]["ranks"][pid]["rank"], reverse=True)
-            c["wheel"] = {"players": ordered[:2], "index": 0, "options": self.s["settings"].get("wheel", WHEEL_OPTIONS)[:],
-                          "attempts": [], "open": False, "done": False}
+            c["wheel"] = self._wheel([ordered[-1], *ordered[:2]], fortune_first=True)
         self.s["history"].append({"id": c["id"], "kind": c["kind"], "number": c["number"], "results": copy.deepcopy(c["results"])})
+
+    def _wheel(self, players, *, fortune_first=False, opened=False):
+        return {"players": players, "index": 0, "options": self.s["settings"].get("wheel", WHEEL_OPTIONS)[:],
+                "fortune_first": fortune_first, "attempts": [], "open": opened, "done": False}
+
+    def _sync_wheel_history(self, c):
+        c["results"]["wheel_attempts"] = copy.deepcopy(c["wheel"]["attempts"])
+        if self.s["history"] and self.s["history"][-1]["id"] == c["id"]:
+            self.s["history"][-1]["results"] = copy.deepcopy(c["results"])
+
+    def _reveal_wheel_reward(self, c):
+        wheel = c.get("wheel")
+        if not wheel or not wheel["attempts"]:
+            return False
+        attempt = wheel["attempts"][-1]
+        if attempt.get("revealed") or now() < attempt["reveal_at"]:
+            return False
+        attempt["revealed"] = True
+        if attempt.get("effect") in ("add1", "add2") and "budget_change" not in attempt:
+            player = next(p for p in self.s["players"] if p["id"] == attempt["player"])
+            before = player["budget"]
+            player["budget"] += 1 if attempt["effect"] == "add1" else 2
+            attempt["budget_change"] = {"winner_before": before, "winner_after": player["budget"]}
+        self._sync_wheel_history(c)
+        return True
 
     def public_state(self, token=""):
         with self.lock:
@@ -1057,6 +1103,19 @@ class Game:
                     if progress["reveal"] is not None:
                         c["my_feedback"] = copy.deepcopy(progress["reveal"])
                         c["my_feedback"]["reveal"] = True
+                if c.get("wheel"):
+                    if me:
+                        wheel = c.pop("wheel")
+                        attempts = [item for item in wheel["attempts"] if item["player"] == me["id"] and item["reveal_at"] <= now()]
+                        if attempts:
+                            c["my_wheel"] = attempts[-1]
+                    else:
+                        c["wheel"]["fortune_options"] = [option[0] for option in FORTUNE_OPTIONS]
+                        for attempt in c["wheel"]["attempts"]:
+                            if now() < attempt["reveal_at"]:
+                                attempt.pop("outcome", None)
+                                attempt.pop("effect", None)
+                    c["results"].pop("wheel_attempts", None)
                 c.pop("individual", None)
                 c.pop("before_players", None)
                 c.pop("series_items", None)
@@ -1167,7 +1226,8 @@ class Game:
             if challenge:
                 passed = challenge["verdict"] == "pass"
                 awards.append({"emoji": "🎤", "title": "René Le Blanc · " + ("geslaagd" if passed else "mislukt"),
-                               "player": player["id"], "value": challenge["penalty"], "unit": "slokken afgetrokken"})
+                               "player": player["id"], "value": challenge.get("penalty"),
+                               "unit": "slokken afgetrokken" if "penalty" in challenge else ("Wheel of Doom" if not passed else "")})
         return awards
 
     def host_action(self, action, payload):
@@ -1180,7 +1240,13 @@ class Game:
                 self.s["settings"]["wheel"] = [item.strip() for item in options]
                 self._save()
                 return
-            if action in ("wheel_open", "wheel_spin", "wheel_next", "singalong_result", "singalong_start"):
+            if action == "rebus_ranking":
+                if not c or c["kind"] != "rebus" or c["phase"] != "results" or c["results"].get("skipped") or c["id"] != payload.get("round_id"):
+                    raise ValueError("Er is geen rebusonthulling")
+                c["rebus_ranking"] = True
+                self._save()
+                return
+            if action in ("wheel_open", "wheel_spin", "wheel_next", "wheel_target", "singalong_result", "singalong_start"):
                 if not c or c["phase"] != "results" or c["id"] != payload.get("round_id"):
                     raise ValueError("Deze uitslag is niet meer actief")
                 r = c["results"]
@@ -1194,33 +1260,62 @@ class Game:
                         if verdict not in ("pass", "fail") or not c.get("singalong_started") or now() < c["singalong_started"] + 20:
                             raise ValueError("Laat de challenge eerst uitspelen")
                         player = next(p for p in self.s["players"] if p["id"] == r["loser"])
-                        penalty = min(5, player["budget"]) if verdict == "fail" else 0
-                        player["budget"] -= penalty
-                        player["stats"]["singalong"] = {"verdict": verdict, "penalty": penalty}
+                        player["stats"]["singalong"] = {"verdict": verdict, "wheel": verdict == "fail"}
                         r["singalong"] = copy.deepcopy(player["stats"]["singalong"])
+                        if verdict == "fail":
+                            c["wheel"] = self._wheel([player["id"]], opened=True)
                 else:
                     wheel = c.get("wheel")
                     if not wheel or wheel["done"]:
                         raise ValueError("Dit radmoment is al afgerond")
+                    self._reveal_wheel_reward(c)
+                    slot = wheel["index"]
                     last = wheel["attempts"][-1] if wheel["attempts"] else None
-                    current_attempt = last if last and last["player"] == wheel["players"][wheel["index"]] else None
+                    attempt = last if last and last.get("slot", slot if last["player"] == wheel["players"][slot] else -1) == slot else None
                     if action == "wheel_open":
                         wheel["open"] = True
                     elif not wheel["open"]:
                         raise ValueError("Open eerst het rad")
-                    elif current_attempt and now() < current_attempt["reveal_at"]:
+                    elif attempt and now() < attempt["reveal_at"]:
                         raise ValueError("Het rad draait nog")
-                    elif action == "wheel_spin" and (not current_attempt or current_attempt["outcome"].startswith("🔄")):
-                        index = random.randrange(len(wheel["options"]))
-                        wheel["attempts"].append({"player": wheel["players"][wheel["index"]], "index": index,
-                                                  "outcome": wheel["options"][index], "reveal_at": now() + 5})
-                    elif action == "wheel_next" and current_attempt and not current_attempt["outcome"].startswith("🔄"):
+                    elif action == "wheel_spin" and (not attempt or attempt.get("effect") == "reroll" or attempt["outcome"].startswith("🔄")):
+                        fortune = wheel.get("fortune_first") and slot == 0
+                        if fortune:
+                            index = random.choices(range(len(FORTUNE_OPTIONS)), weights=[item[1] for item in FORTUNE_OPTIONS])[0]
+                            outcome, _, effect = FORTUNE_OPTIONS[index]
+                        else:
+                            index = random.randrange(len(wheel["options"]))
+                            outcome = wheel["options"][index]
+                            effect = "reroll" if outcome.startswith("🔄") else "doom"
+                        start = now()
+                        wheel["attempts"].append({"id": secrets.token_hex(8), "player": wheel["players"][slot], "slot": slot,
+                                                  "index": index, "outcome": outcome, "effect": effect, "start_at": start,
+                                                  "reveal_at": start + 10})
+                    elif action == "wheel_target" and attempt and attempt.get("effect") in ("steal", "remove"):
+                        if "budget_change" in attempt or payload.get("attempt_id") != attempt.get("id"):
+                            raise ValueError("Deze budgetactie is al afgehandeld of verlopen")
+                        winner_id = attempt["player"]
+                        target = next((p for p in self.s["players"] if p["id"] == payload.get("target") and p["id"] != winner_id), None)
+                        if target is None:
+                            raise ValueError("Kies een andere Aap")
+                        winner = next(p for p in self.s["players"] if p["id"] == winner_id)
+                        stolen = attempt["effect"] == "steal"
+                        amount = min(target["budget"], 2 if stolen else 3)
+                        before = {"winner_before": winner["budget"], "target_before": target["budget"]}
+                        target["budget"] -= amount
+                        if stolen:
+                            winner["budget"] += amount
+                        attempt["budget_change"] = {**before, "target": target["id"], "amount": amount,
+                                                    "winner_after": winner["budget"], "target_after": target["budget"]}
+                    elif action == "wheel_next" and attempt and attempt.get("effect") != "reroll" and not attempt["outcome"].startswith("🔄"):
+                        if attempt.get("effect") in ("steal", "remove") and "budget_change" not in attempt:
+                            raise ValueError("Kies eerst een Aap")
                         wheel["index"] += 1
                         wheel["done"] = wheel["index"] == len(wheel["players"])
                         wheel["open"] = not wheel["done"]
                     else:
                         raise ValueError("Draai eerst het rad voor deze speler")
-                    r["wheel_attempts"] = copy.deepcopy(wheel["attempts"])
+                    self._sync_wheel_history(c)
                 if self.s["history"] and self.s["history"][-1]["id"] == c["id"]:
                     self.s["history"][-1]["results"] = copy.deepcopy(r)
                 self._save()
@@ -1281,16 +1376,8 @@ class Game:
                     return
                 if not c or c["phase"] in ("results", "subresults"):
                     self.advance()
-                    c = self.s["current"]
-                elif c["phase"] not in ("intro", "auction_rules"):
-                    raise ValueError("Wacht op de uitslag of de introductie")
-                if c["phase"] == "intro":
-                    if c["kind"] == "geo":
-                        self.advance()
-                    elif c["kind"] != "auction":
-                        c["auto_intro"] = True
-                        c["ends_at"] = now() + 7
-                        self._save()
+                else:
+                    raise ValueError("Gebruik de startknop voor dit spel")
                 return
             if action == "pause":
                 if not c or c["phase"] not in ("active", "countdown", "tie_duel"):

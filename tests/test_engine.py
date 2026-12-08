@@ -20,9 +20,9 @@ class RulesTests(unittest.TestCase):
 
     def active(self, kind):
         self.game.start_round(kind)
-        self.game.advance()
-        self.game.advance()
-        if self.game.s["current"]["phase"] != "active":
+        for _ in range(3):
+            if self.game.s["current"]["phase"] == "active":
+                break
             self.game.advance()
         return self.game.s["current"]
 
@@ -402,9 +402,10 @@ class RulesTests(unittest.TestCase):
 
     def test_reaction_false_start_loses(self):
         c = self.active("reaction")
-        self.assertAlmostEqual(c["ends_at"] - c["started_at"], 25, delta=.01)
-        self.assertGreaterEqual(c["go_at"] - c["started_at"], 7)
-        self.assertLessEqual(c["go_at"] - c["started_at"], 12)
+        self.assertGreaterEqual(c["ends_at"] - c["started_at"], 25)
+        self.assertGreaterEqual(c["ends_at"] - c["go_at"], 7)
+        self.assertGreaterEqual(c["go_at"] - c["started_at"], 10)
+        self.assertLessEqual(c["go_at"] - c["started_at"], 20)
         self.game.submit(self.p1["token"], c["id"], {"ms": 0, "false": True})
         c["go_at"] = now() - 2
         self.game.submit(self.p2["token"], c["id"], {"ms": 350, "false": False})

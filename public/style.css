@@ -64,3 +64,28 @@
 .performance-details summary{cursor:pointer;color:var(--gold);font-weight:800;text-align:center;padding:6px}
 .performance-details[open] .final-sips-title{margin-bottom:4px}
 .music-controls{margin-top:8px}
+
+.joker-button{margin-top:12px;background:#f2ca65;color:#311c10;border:2px solid #fff0a2;box-shadow:0 0 22px #ebbc5570}
+.joker-announcement{margin:8px 0;padding:9px 14px;text-align:center;background:#63471b;color:#fff4bb;border-radius:12px;animation:finalSipAppear .4s both}
+.joker-announcement b{display:block}
+.reaction-registered{font-size:clamp(1.3rem,5vw,3rem);color:var(--gold);padding:10vh 0}
+.rebus-reveal h2{margin:0 0 8px;font-size:clamp(1.2rem,4vh,2.4rem)}
+.rebus-reveal img{display:block;margin:auto;max-width:100%;height:min(72dvh,810px);width:auto;object-fit:contain}
+.rebus-reveal p{margin:6px auto;font-size:clamp(.95rem,2.3vh,1.35rem)}
+.wheel-stage{--trim:#dcaf59;padding:6px 12px;border-radius:18px;background:radial-gradient(ellipse at 50% 45%,#501b30,#220d1a 72%)}
+.wheel-stage.fortune{--trim:#ffe4a3;background:radial-gradient(ellipse at 50% 45%,#644616,#261b12 72%)}
+.wheel-stage h2,.wheel-stage h3,.wheel-pointer{color:var(--trim)}
+.wheel-disc{width:min(49dvh,78vw,520px);border-color:var(--trim);will-change:transform}
+.wheel-revealed .wheel-disc{width:min(36dvh,68vw,390px)}
+.wheel-disc span{padding-left:6%;line-height:1;line-break:auto;font-size:clamp(.52rem,1.38vh,.95rem);display:flex;align-items:center;justify-content:flex-end;gap:3px}
+.wheel-drink{display:inline-block;flex:none;width:clamp(15px,4.1vh,47px);aspect-ratio:1;background-image:url('/wheel-drinks.jpg');background-repeat:no-repeat;background-size:300% 200%;background-position:var(--sprite-x) var(--sprite-y);border-radius:15%}
+.wheel-outcome{font-size:clamp(1.35rem,4.8vh,3rem);margin:.35em 0;animation:finalSipAppear .45s both}
+.wheel-targets{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:10px;margin:12px auto;max-width:1000px}
+.wheel-targets button{display:flex;gap:6px;align-items:center;justify-content:space-between}
+.wheel-targets span{overflow:hidden;text-overflow:ellipsis}
+.wheel-budget-change{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 24px;font-weight:800}
+.wheel-loss{color:#ffaaaa;display:inline-block;animation:wheel-loss 1.15s ease-out both}
+@keyframes wheel-loss{from{transform:translateY(0);opacity:1}to{transform:translateY(-28px);opacity:0}}
+.wheel-voluntary{font-size:.85rem;margin:.5em 0}
+
+.rebus-attempts{max-height:24vh;overflow:auto;margin:auto;max-width:980px}.rebus-attempts p{margin:5px 0}
