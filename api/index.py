@@ -128,6 +128,9 @@ def _source_media_path(path):
 def _public_game_media_paths(game):
     current = game.s.get("current") or {}
     paths = {player.get("photo") for player in game.s.get("players", [])}
+    if current.get("phase") == "results":
+        for attempt in (current.get("wheel") or {}).get("attempts", []):
+            paths.update(attempt.get("images", []))
     if current.get("phase") in ("preview", "active", "subresults", "results"):
         content = current.get("content") or {}
         paths.update(content.get(field) for field in ("image", "video"))
@@ -195,7 +198,7 @@ class handler(BaseHTTPRequestHandler):
             else:
                 loaded = load_state()
                 game = Game(initial_state=loaded["state"])
-        output = game.public_state(token)
+        output = game.public_state(token, tick=False)
         output["join_url"] = _public_url(self, output["room"])
         output["room_id"] = loaded["room_id"]
         return loaded, game, output

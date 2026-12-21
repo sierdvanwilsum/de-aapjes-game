@@ -27,18 +27,27 @@ WHEEL_OPTIONS = ["👟 Adje Schoen", "🦌 Jägermeister", "⚡ STËLZ", "🖤 S
                  "🍒 Kersenmix", "🍋 Zure citroenchallenge", "🥤 Alcoholvrije mysterymix",
                  "-2 biedslokken", "🔄 Nog een keer draaien", "-1 biedslok"]
 
+SHOT_OPTIONS = (("Shotje voor de quizmaster", 10, "shot_host"),
+                ("Zelf aan het Shotjesrad draaien", 10, "shot_self"))
+DRINKS = [{"name": name, "weight": 20, "image": ""} for name in
+          ("Jägermeister", "STËLZ", "Salmari", "Kersenmix", "Alcoholvrije mysterymix")]
+
 FORTUNE_OPTIONS = (
-    ("+2 biedslokken", 30, "add2"),
-    ("+1 biedslok", 20, "add1"),
-    ("4 slokken uitdelen", 20, "share4"),
-    ("2 slokken uitdelen", 25, "share2"),
+    ("+2 biedslokken", 11.5, "add2"), ("+1 biedslok", 7.5, "add1"),
+    ("4 slokken uitdelen", 7.5, "share4"), ("2 slokken uitdelen", 9.5, "share2"),
     ("Joker voor een toekomstige veiling", 0, "joker"),
-    ("Hint van de quizmaster", 15, "hint"),
-    ("Steel 2 biedslokken van een andere Aap", 20, "steal"),
-    ("Laat 3 biedslokken van een andere Aap verdwijnen", 30, "remove"),
-    ("Helaas, niets gewonnen", 10, "none"),
-    ("Nog een keer draaien", 20, "reroll"),
-    ("Shotje naar keuze", 10, "shot"),
+    ("Hint van de quizmaster", 7.5, "hint"),
+    ("Steel 2 biedslokken van een andere Aap", 10, "steal"),
+    ("Laat 3 biedslokken van een andere Aap verdwijnen", 15, "remove"),
+    ("Helaas, niets gewonnen", 4, "none"), ("Nog een keer draaien", 7.5, "reroll"),
+    *SHOT_OPTIONS,
+)
+MYSTERY_OPTIONS = (
+    ("Bankoverval", 15, "heist"), ("€20 cash · decoratieve jackpot", 0, "cash"),
+    ("Verlies de helft van je biedslokken", 30, "half"),
+    ("De Aapjes kiezen je Instagram-profielfoto voor 24 uur", 10, "photo"),
+    ("Adje Schoen · kies je schoen en gebruik een schoon drinkbakje, ook alcoholvrij", 10, "shoe"),
+    (SHOT_OPTIONS[0][0], 15, "shot_host"), (SHOT_OPTIONS[1][0], 20, "shot_self"),
 )
 
 SINGALONG_TEXT = ("Zing 'If I Tell You' van René Le Blanc. Blijf doorzingen wanneer de muziek tien seconden stilvalt. "
@@ -46,7 +55,7 @@ SINGALONG_TEXT = ("Zing 'If I Tell You' van René Le Blanc. Blijf doorzingen wan
 
 def schedule():
     return ["perfect20", "rebus", "auction", "higherlower", "geo", "auction",
-            "memory", "closest", "auction", "minority", "reaction", "auction"]
+            "memory", "closest", "auction", "minority", "auction", "reaction", "auction"]
 
 # Values transcribed from the eleven screenshots in bronmateriaal/instagram.
 # Screenshot URLs stay on the host side until a question is revealed: the
@@ -71,6 +80,7 @@ CATALOG = {
     "auction": [
         {"title": "Pink Prison", "text": "Draag gedurende 35 minuten de roze handboeien, die je op ieder moment zelf kunt losmaken."},
         {"title": "Mystery Auction", "text": "Deze keer wint de HOOGSTE bieder!", "mystery": True},
+        {"title": "Mystery Auction", "text": "Deze keer wint de HOOGSTE bieder!", "mystery": True, "mystery_wheel": True},
         {"title": "TikTok Challenge", "text": "Maak een TikTok exact na. De speler die de meeste slokken heeft geboden, bepaalt welke TikTok je moet namaken. Je hoeft hem niet te posten.", "decider_rule": "Bepaalt welke TikTok wordt nagemaakt."},
         {"title": "René Le Blanc Challenge", "text": SINGALONG_TEXT, "singalong": True},
     ],

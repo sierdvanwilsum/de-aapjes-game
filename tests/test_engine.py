@@ -107,7 +107,7 @@ class RulesTests(unittest.TestCase):
         self.assertIsNone(self.game.s["current"])
         self.assertEqual(self.game.s["catalog"], catalog)
         self.assertEqual(self.game.s["settings"], settings)
-        self.assertEqual(len(self.game.s["schedule"]), 12)
+        self.assertEqual(len(self.game.s["schedule"]), 13)
         self.assertEqual(self.game.s["settings"]["budget"], 3)
         self.assertEqual(self.game.s["cursor"], 0)
         self.assertTrue(all(count == 0 for count in self.game.s["counts"].values()))
@@ -275,12 +275,12 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(c["results"]["ranks"][self.p2["id"]]["rank"], 1)
         self.assertEqual(c["results"]["sips"][self.p2["id"]], 7)
 
-    def test_four_unique_auctions_and_special_highest_bidder(self):
-        self.assertEqual(len(self.game.s["catalog"]["auction"]), 4)
+    def test_five_auctions_and_special_highest_bidder(self):
+        self.assertEqual(len(self.game.s["catalog"]["auction"]), 5)
         self.assertEqual(len({item["title"] for item in self.game.s["catalog"]["auction"]}), 4)
-        self.assertEqual([i+1 for i,item in enumerate(self.game.s["catalog"]["auction"]) if item.get("decider_rule")], [3])
+        self.assertEqual([i+1 for i,item in enumerate(self.game.s["catalog"]["auction"]) if item.get("decider_rule")], [4])
         third = self.game.join(self.game.s["room"], "Aap Drie")
-        self.game.s["counts"]["auction"] = 2
+        self.game.s["counts"]["auction"] = 3
         c = self.active("auction")
         self.game.submit(self.p1["token"], c["id"], 1)
         self.game.submit(self.p2["token"], c["id"], 8)

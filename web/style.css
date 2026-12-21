@@ -141,3 +141,14 @@
 .wheel-debit strong{color:#ffa799;animation:debit-flash .9s cubic-bezier(.15,.55,.3,1) both}
 @keyframes debit-flash{0%{transform:translateY(16px) scale(.8);opacity:0}55%{transform:scale(1.14)}100%{transform:none;opacity:1}}
 @media(max-width:700px){.wheel-show{grid-template-columns:1fr;padding:6px}.wheel-show .wheel-disc,.wheel-show.wheel-revealed .wheel-disc{width:min(88cqw,63dvh)}.wheel-show .wheel-sector{font-size:clamp(.5rem,2.05cqw,.8rem)}.wheel-sector .wheel-drink{width:clamp(13px,6cqw,38px)}}
+
+.wheel-show.mystery{--trim:#edcc89;background:radial-gradient(ellipse at 38% 50%,#451f59,transparent 71%)}
+.wheel-show.shot{--trim:#fff1b1;background:radial-gradient(ellipse at 38% 50%,#184e58,transparent 72%)}
+.wheel-show.mystery .wheel-hub{background:#32133f}
+.drink-picture{width:clamp(24px,6dvh,75px);aspect-ratio:1;object-fit:contain}
+.drink-reveal .wheel-drink,.drink-reveal .drink-picture{width:min(20dvh,15vw)}
+.heist-transfers{display:flex;flex-wrap:wrap;justify-content:center;gap:.45em}
+.heist-transfers span{animation:wheel-haul 1.4s ease-out both;background:#402343;padding:.25em .6em;border-radius:1em}
+@keyframes wheel-haul{from{transform:translateX(-22px);opacity:0}to{transform:none;opacity:1}}
+.drink-edit{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:.6em 0}
+.drink-edit input[type=number]{max-width:7em}

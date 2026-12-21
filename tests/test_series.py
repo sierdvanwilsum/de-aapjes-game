@@ -489,7 +489,7 @@ class SeriesTests(unittest.TestCase):
     def test_default_schedule_has_one_full_game_each(self):
         order = schedule()
         self.assertEqual(order, ["perfect20", "rebus", "auction", "higherlower", "geo", "auction",
-                                 "memory", "closest", "auction", "minority", "reaction", "auction"])
+                                 "memory", "closest", "auction", "minority", "auction", "reaction", "auction"])
         for kind in ("perfect20", "rebus", "higherlower", "geo", "memory", "closest", "minority", "reaction"):
             self.assertEqual(order.count(kind), 1)
 
