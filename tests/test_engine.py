@@ -10,7 +10,7 @@ class RulesTests(unittest.TestCase):
         self.game = Game(Path(self.tmp.name) / "game.sqlite3")
         self.p1 = self.game.join(self.game.s["room"], "Aap Een")
         self.p2 = self.game.join(self.game.s["room"], "Aap Twee")
-        self.assertEqual(self.p1["budget"], 3)
+        self.assertEqual(self.p1["budget"], 4)
         # Give the legacy budget and replay tests a larger fixture balance.
         self.game.s["settings"]["budget"] = 20
         self.p1["budget"] = self.p2["budget"] = 20
@@ -98,7 +98,7 @@ class RulesTests(unittest.TestCase):
         old_room = self.game.s["room"]
         old_token = self.p1["token"]
         old_session = self.game.s["session_id"]
-        settings["budget"] = 65  # an old live session must still restart at the new 20-sip rule
+        settings["budget"] = 65  # an old live session must still restart at the current four-sip rule
         self.active("auction")
         self.game.host_action("start_christmas", {})
         self.assertEqual(self.game.s["mode"], "live")
@@ -108,7 +108,7 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(self.game.s["catalog"], catalog)
         self.assertEqual(self.game.s["settings"], settings)
         self.assertEqual(len(self.game.s["schedule"]), 13)
-        self.assertEqual(self.game.s["settings"]["budget"], 3)
+        self.assertEqual(self.game.s["settings"]["budget"], 4)
         self.assertEqual(self.game.s["cursor"], 0)
         self.assertTrue(all(count == 0 for count in self.game.s["counts"].values()))
         self.assertNotEqual(self.game.s["room"], old_room)
@@ -121,7 +121,7 @@ class RulesTests(unittest.TestCase):
         first = self.game.join(self.game.s["room"], "Aap Een", token=old_token)
         second = self.game.join(self.game.s["room"], "Aap Twee")
         self.assertNotEqual(first["token"], old_token)
-        self.assertEqual([first["budget"], second["budget"]], [3, 3])
+        self.assertEqual([first["budget"], second["budget"]], [4, 4])
         self.game.start_round()
         self.assertEqual((self.game.s["current"]["kind"], self.game.s["current"]["number"], self.game.s["current"]["auction_number"]), ("perfect20", 1, None))
 
@@ -131,7 +131,7 @@ class RulesTests(unittest.TestCase):
         c["started_at"] = now() - 21
         self.game.submit(self.p1["token"], c["id"], 20)
         self.game.submit(self.p2["token"], c["id"], 25)
-        self.assertEqual(self.game.s["players"][0]["score"], 7)
+        self.assertEqual(self.game.s["players"][0]["score"], 8)
         self.assertNotIn("bonus_points", c["results"])
 
     def test_minigame_sips_are_awarded_once_and_survive_reconnect(self):
@@ -140,14 +140,14 @@ class RulesTests(unittest.TestCase):
         c["started_at"] = now() - 21
         for person, seconds in ((self.p1, 20), (self.p2, 22), (third, 25)):
             self.game.submit(person["token"], c["id"], seconds)
-        self.assertEqual(c["results"]["sips"], {self.p1["id"]: 7, self.p2["id"]: 6, third["id"]: 5})
+        self.assertEqual(c["results"]["sips"], {self.p1["id"]: 8, self.p2["id"]: 6, third["id"]: 5})
         self.assertTrue(all("points" not in rank for rank in c["results"]["ranks"].values()))
-        self.assertEqual([p["budget"] for p in self.game.s["players"]], [27, 26, 25])
-        self.assertEqual([p["score"] for p in self.game.s["players"]], [7, 6, 5])
+        self.assertEqual([p["budget"] for p in self.game.s["players"]], [28, 26, 25])
+        self.assertEqual([p["score"] for p in self.game.s["players"]], [8, 6, 5])
         restored = Game(self.game.db)
-        self.assertEqual([p["budget"] for p in restored.s["players"]], [27, 26, 25])
+        self.assertEqual([p["budget"] for p in restored.s["players"]], [28, 26, 25])
         restored.public_state(self.p1["token"])
-        self.assertEqual([p["budget"] for p in restored.s["players"]], [27, 26, 25])
+        self.assertEqual([p["budget"] for p in restored.s["players"]], [28, 26, 25])
         restored.host_action("replay", {})
         self.assertEqual([p["budget"] for p in restored.s["players"]], [20, 20, 20])
 
@@ -165,8 +165,21 @@ class RulesTests(unittest.TestCase):
         c["started_at"] = now() - 22
         for index, person in enumerate(people):
             self.game.submit(person["token"], c["id"], 20 + index * .1)
-        self.assertEqual([c["results"]["sips"][person["id"]] for person in people], [7, 6, 5, 4, 3, 3, 2, 1, 0, 0])
-        self.assertEqual([p["budget"] for p in self.game.s["players"]], [27, 26, 25, 24, 23, 23, 22, 21, 20, 20])
+        self.assertEqual([c["results"]["sips"][person["id"]] for person in people], [8, 6, 5, 4, 3, 2, 1, 1, 0, 0])
+        self.assertEqual([p["budget"] for p in self.game.s["players"]], [28, 26, 25, 24, 23, 22, 21, 21, 20, 20])
+
+    def test_new_start_budget_preserves_existing_balances_and_rewards(self):
+        old = self.game.s
+        old["schema_version"] = 14
+        old["settings"]["budget"] = 3
+        old["players"][0]["budget"] = -2
+        old["players"][0]["score"] = 7
+        old["history"] = [{"kind": "perfect20", "results": {"sips": {self.p1["id"]: 7}}}]
+        game = Game(initial_state=old)
+        self.assertEqual(game.s["players"], old["players"])
+        self.assertEqual(game.s["history"], old["history"])
+        self.assertEqual(game.s["session_id"], old["session_id"])
+        self.assertEqual(game.join(game.s["room"], "Nieuwe Aap")["budget"], 4)
 
     def test_existing_session_migrates_without_resetting_players_or_results(self):
         old = default_state()
@@ -256,7 +269,7 @@ class RulesTests(unittest.TestCase):
         self.game.submit(self.p1["token"], c["id"], 20.013)
         self.game.submit(self.p2["token"], c["id"], 21.247)
         self.assertAlmostEqual(c["results"]["detail"][self.p1["id"]]["deviation"], .013)
-        self.assertEqual(self.game.s["players"][0]["score"], 7)
+        self.assertEqual(self.game.s["players"][0]["score"], 8)
         self.assertEqual(self.game.s["players"][1]["score"], 6)
 
     def test_shared_rank_points(self):
@@ -273,7 +286,7 @@ class RulesTests(unittest.TestCase):
         self.game.submit(self.p1["token"], c["id"], ["Lowlands"], elapsed_ms=24000.5)
         self.game.submit(self.p2["token"], c["id"], ["Lowlands"], elapsed_ms=24000.4)
         self.assertEqual(c["results"]["ranks"][self.p2["id"]]["rank"], 1)
-        self.assertEqual(c["results"]["sips"][self.p2["id"]], 7)
+        self.assertEqual(c["results"]["sips"][self.p2["id"]], 8)
 
     def test_five_auctions_and_special_highest_bidder(self):
         self.assertEqual(len(self.game.s["catalog"]["auction"]), 5)
@@ -294,7 +307,7 @@ class RulesTests(unittest.TestCase):
         c["started_at"] = now() - 21
         self.game.submit(self.p1["token"], c["id"], 20)
         self.game.submit(self.p2["token"], c["id"], 23)
-        self.assertEqual(self.game.s["players"][0]["score"], 7)
+        self.assertEqual(self.game.s["players"][0]["score"], 8)
         self.game.host_action("replay", {})
         self.assertEqual(self.game.s["players"][0]["score"], 0)
         self.assertEqual(len(self.game.s["history"]), 0)

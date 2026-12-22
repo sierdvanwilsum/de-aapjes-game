@@ -19,7 +19,7 @@ KINDS = {
     "geo": "GeoGuessr: De Aapjes Edition",
 }
 
-START_SIPS = 3
+START_SIPS = 4
 MEMORY_VIEW = 120
 MEMORY_ANSWER = 80
 INSTAGRAM_SECONDS = 25

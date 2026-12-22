@@ -60,7 +60,7 @@ controlGeo.setState({...mkState(null),mode:'test'});
 assert(!controlGeo.renderControl().includes('open-christmas-confirm'),'Nieuwe sessie mag ook in testmodus niet vanaf het tv-regiescherm gestart worden');
 controlGeo.setState({...mkState(null),mode:'live'});
 const resetConfirm=controlGeo.renderChristmasConfirmation();
-assert(resetConfirm.includes('nieuwe roomcode')&&resetConfirm.includes('3 slokken')&&resetConfirm.includes('ronde 1')&&resetConfirm.includes('data-action="start-christmas"'),'Resetbevestiging legt nieuwe kamer en speelstart niet uit');
+assert(resetConfirm.includes('nieuwe roomcode')&&resetConfirm.includes('4 slokken')&&resetConfirm.includes('ronde 1')&&resetConfirm.includes('data-action="start-christmas"'),'Resetbevestiging legt nieuwe kamer en speelstart niet uit');
 const auctionTie={id:'auction-tie',kind:'auction',number:1,content:{text:'Testopdracht',decider_rule:'Kies samen de opdracht.'},phase:'tie_reveal',submissions:{a:0,b:0},tie_ids:['a','b'],duel:{},results:null};
 controlGeo.setState(mkState(auctionTie));
 assert(controlGeo.renderControl().includes('beslissingsduel'),'Host mist het reactieduel na een gelijk laagste bod');
@@ -224,12 +224,12 @@ for(const screen of ['player','tv']) {
   assert(app.adminContent().includes('Carrer de son Duran'),'Mallorca-locatie ontbreekt in beheer');
 }
 const shortInstructions={perfect20:'Stop de timer zo dicht mogelijk bij 20 seconden, zonder de timer te zien.',rebus:'Los binnen vijf minuten de rebus op. De snelste met het juiste antwoord wint.',higherlower:'Raad binnen 25 seconden wie meer volgers heeft. Bouw de langste streak op.',geo:'Bekijk het beeldmateriaal op de tv en raad waar het is opgenomen.',memory:'Onthoud de woorden in twee minuten. Daarna heb je 80 seconden om ze in te voeren.',closest:'Schat het juiste antwoord. Degene die over alle vragen het beste presteert, wint.',minority:'Kies het antwoord waarvan jij denkt dat de minste Aapjes het kiezen.',reaction:'Druk zo snel mogelijk wanneer het scherm groen wordt.'};
-const tenPlayers=Array.from({length:10},(_,i)=>({...p1,id:'p'+i,name:'Speler '+(i+1),budget:20+[7,6,5,4,3,3,2,1,0,0][i],score:0}));
+const tenPlayers=Array.from({length:10},(_,i)=>({...p1,id:'p'+i,name:'Speler '+(i+1),budget:20+[8,6,5,4,3,2,1,1,0,0][i],score:0}));
 for(const kind of Object.keys(shortInstructions)) {
   const game={id:'ten-'+kind,kind,number:1,phase:'intro',content:sample.catalog[kind][0],step_index:0,series_total:kind==='geo'?7:kind==='closest'?4:kind==='minority'?6:1};
   const app=makeApp('control');app.setState({...mkState(game),players:tenPlayers});
   assert(app.renderIntro(game).includes(shortInstructions[kind]),'Korte uitleg onjuist voor '+kind);
-  game.phase='results';if(kind==='rebus')game.rebus_ranking=true;game.results={ranks:Object.fromEntries(tenPlayers.map((p,i)=>[p.id,{rank:i+1,points:100-i}])),sips:Object.fromEntries(tenPlayers.map((p,i)=>[p.id,[7,6,5,4,3,3,2,1,0,0][i]]))};
+  game.phase='results';if(kind==='rebus')game.rebus_ranking=true;game.results={ranks:Object.fromEntries(tenPlayers.map((p,i)=>[p.id,{rank:i+1,points:100-i}])),sips:Object.fromEntries(tenPlayers.map((p,i)=>[p.id,[8,6,5,4,3,2,1,1,0,0][i]]))};
   if(kind==='perfect20')game.results.detail=Object.fromEntries(tenPlayers.map((p,i)=>[p.id,i===9?{answer:null,deviation:null}:{answer:20+(i+1)/1000,deviation:(i+1)/1000}]));
   const html=app.renderControl();
   assert((html.match(/class=\"final-sips-row/g)||[]).length===10,'Niet alle tien spelers zichtbaar voor '+kind);

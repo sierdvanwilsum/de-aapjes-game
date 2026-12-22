@@ -117,7 +117,7 @@ const gameGoals = {
   closest:'Schat het juiste getal zo nauwkeurig mogelijk.',minority:'Kies de optie die volgens jou de kleinste groep kiest.',
   geo:'Bekijk samen de locatie en plaats daarna je pin op de kaart.'
 };
-const sipRewards=[7,6,5,4,3,3,2,1,0,0];
+const sipRewards=[8,6,5,4,3,2,1,1,0,0];
 function sipRewardGuide() {
   return `<div class="sip-reward-guide">${(state?.sip_rewards||sipRewards).map((amount,index)=>`<span><b>${index+1}e</b> +${amount} 🍺</span>`).join('')}</div>`;
 }

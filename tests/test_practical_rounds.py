@@ -32,7 +32,7 @@ class PracticalRounds(unittest.TestCase):
         self.game.submit(self.a["token"], c["id"], 280)
         self.game.submit(self.b["token"], c["id"], 320)
         self.assertEqual(c["results"]["winner"], self.a["id"])
-        self.assertEqual([p["budget"] for p in self.game.s["players"]], [1, 3, 3])
+        self.assertEqual([p["budget"] for p in self.game.s["players"]], [2, 4, 4])
         self.game = Game(initial_state=self.game.s)
         self.game.s["counts"]["auction"] = 3
         self.game.start_round("auction")
@@ -48,7 +48,7 @@ class PracticalRounds(unittest.TestCase):
             self.game.submit(self.a["token"], c["id"], "use-joker")
         self.assertEqual(c["results"]["loser"], self.b["id"])
         self.assertNotIn(self.a["id"], c["results"]["bids"])
-        self.assertEqual([p["budget"] for p in self.game.s["players"]], [1, 3, 0])
+        self.assertEqual([p["budget"] for p in self.game.s["players"]], [2, 4, 1])
         self.assertFalse(self.game.player(self.a["token"])["joker"])
 
     def mystery_spin(self, index):
@@ -82,7 +82,7 @@ class PracticalRounds(unittest.TestCase):
         c, payload, attempt = self.mystery_spin(0)
         game = Game(initial_state=self.game.s)
         game.tick()
-        self.assertEqual([p["budget"] for p in game.s["players"]], [5, -1, -2])
+        self.assertEqual([p["budget"] for p in game.s["players"]], [6, -1, -2])
         game.host_action("wheel_next", payload)
         game.start_round("auction")
         game.advance()
@@ -101,7 +101,7 @@ class PracticalRounds(unittest.TestCase):
         c["started_at"] = now() - 30
         for p, seconds in zip((self.a, self.b, self.c), (22,20,21)):
             game.submit(p["token"], c["id"], seconds)
-        self.assertEqual(game.player(self.b["token"])["budget"], 6)
+        self.assertEqual(game.player(self.b["token"])["budget"], 7)
 
     def test_half_after_payment_once(self):
         self.a["budget"] = 11
@@ -324,7 +324,7 @@ class PracticalRounds(unittest.TestCase):
     def test_fortune_odds_and_atomic_target_effects(self):
         self.assertEqual(sum(option[1] for option in FORTUNE_OPTIONS), 100)
         self.assertEqual(FORTUNE_OPTIONS[4][1], 0)
-        for index, expected in ((6, (5, 0)), (7, (3, 0)), (0, (5, 2))):
+        for index, expected in ((6, (6, 0)), (7, (4, 0)), (0, (6, 2))):
             with self.subTest(index=index):
                 game = Game(initial_state=self.game.s)
                 game.start_round("perfect20")
@@ -407,7 +407,7 @@ class PracticalRounds(unittest.TestCase):
         self.game.host_action("singalong_start", payload)
         c["singalong_started"] = now() - 21
         self.game.host_action("singalong_result", {**payload, "verdict": "fail"})
-        self.assertEqual(self.game.player(self.a["token"])["budget"], 3)
+        self.assertEqual(self.game.player(self.a["token"])["budget"], 4)
         self.assertTrue(c["wheel"]["open"])
         self.assertEqual(c["wheel"]["players"], [self.a["id"]])
         self.assertFalse(c["wheel"]["fortune_first"])

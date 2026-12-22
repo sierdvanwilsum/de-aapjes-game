@@ -78,7 +78,7 @@ def timed_positions(values, times_ms, reverse=True):
     ordered = sorted(values, key=key)
     return {pid: {"rank": index + 1} for index, pid in enumerate(ordered)}
 
-SIP_REWARDS = (7, 6, 5, 4, 3, 3, 2, 1, 0, 0)
+SIP_REWARDS = (8, 6, 5, 4, 3, 2, 1, 1, 0, 0)
 
 def default_state():
     return {"room": "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(5)),
@@ -87,7 +87,7 @@ def default_state():
             "history": [], "settings": {"budget": START_SIPS, "wheel": WHEEL_OPTIONS[:], "drinks": copy.deepcopy(DRINKS), "points": [10, 7, 5, 3, 1, 0],
                                       "timers": DEFAULT_TIMERS.copy(), "series_rounds": {"geo": 7, "minority": 6},
                                       "sound": True},
-            "awards_stage": -1, "revision": 0, "schema_version": 14,
+            "awards_stage": -1, "revision": 0, "schema_version": 15,
             "drink_stock": {},
             "session_id": secrets.token_urlsafe(16), "mode": "test"}
 
@@ -117,8 +117,12 @@ def updated_doom_options(options):
 def migrate_state(state):
     """Keep old scores/history while updating only future content and schedule."""
     version = state.get("schema_version", 1)
-    if version >= 14:
+    if version >= 15:
         return False
+    if version == 14:
+        state["settings"]["budget"] = START_SIPS
+        state["schema_version"] = 15
+        return True
     if version == 13:
         settings = state["settings"]
         settings["wheel"] = doom_catalog_options(settings.get("wheel", []))
@@ -134,7 +138,7 @@ def migrate_state(state):
                 if attempt["outcome"].startswith("Adje Schoen ·"):
                     attempt["outcome"] = "Adje Schoen"
         state["schema_version"] = 14
-        return True
+        return migrate_state(state)
     if version == 12:
         state["settings"]["drinks"] = copy.deepcopy(DRINKS)
         state["drink_stock"] = {}
@@ -1333,6 +1337,7 @@ class Game:
                 output["admin"] = {
                     "catalog": copy.deepcopy(self.s["catalog"]), "schedule": self.s["schedule"][:],
                     "default_schedule": schedule(), "auction_count": self.s["counts"]["auction"],
+                    "default_start_budget": START_SIPS,
                     "settings": copy.deepcopy(self.s["settings"]), "history": copy.deepcopy(self.s["history"]),
                     "drink_inventory": self._drink_inventory(), "session_id": self.s["session_id"],
                 }
