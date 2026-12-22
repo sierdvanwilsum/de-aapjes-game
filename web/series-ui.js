@@ -398,10 +398,9 @@ function renderControl() {
   const playerToken=localStorage.getItem('aapjes-player-token');
   const playerPanel=playerToken?`<details id="control-player-panel" class="control-player"><summary>📱 Speel zelf mee op deze laptop</summary><p class="muted">Hier kun je als je aangemelde speler antwoorden. Klap dit dicht wanneer de tv gespiegeld wordt, zodat je keuze geheim blijft.</p><iframe id="control-player-frame" title="Jouw spelerpagina" src="/?screen=player&amp;room=${encodeURIComponent(state.room)}"></iframe></details>`:`<p class="muted">Wil je zelf meespelen? Open de spelerpagina op je telefoon en meld je aan met je eigen naam.</p>`;
   if(c?.phase==='results'&&!awards&&c.wheel?.open)action=wheelControls(c);
-  else if(c?.phase==='results'&&!awards&&c.wheel?.automatic&&!c.wheel.done)action='<p role="status">Het rad start automatisch.</p>';
-  else if(c?.phase==='results'&&!awards&&c.wheel?.mystery&&!c.wheel.done)action='<button class="btn full" data-action="wheel_open">OPEN MYSTERY WHEEL</button>';
-  else if(c?.phase==='results'&&!awards&&c.wheel&&!c.wheel.done)action+=`<button class="btn full secondary" data-action="wheel_open">OPEN ${wheelIsFortune(c)?'WHEEL OF FORTUNE':'WHEEL OF DOOM'}</button>`;
-  if(c?.phase==='results'&&c.kind==='rebus'&&!c.results?.skipped&&!c.rebus_ranking&&!c.wheel?.automatic&&!c.wheel?.open&&!awards)
+  else if(c?.phase==='results'&&!awards&&c.wheel&&!c.wheel.done)
+    action=`<button class="btn full" data-action="wheel_open">VOLGENDE · ${wheelName(c)} →</button>`;
+  if(c?.phase==='results'&&c.kind==='rebus'&&!c.results?.skipped&&!c.rebus_ranking&&!c.wheel?.open&&!awards)
     action='<button class="btn full" data-action="rebus_ranking">VOLGENDE · EINDKLASSEMENT →</button>';
   if(c?.phase==='results'&&c.content.singalong&&!c.results?.skipped&&!awards&&!c.wheel?.open)
     action=singalongControls(c)+(c.results?.singalong?action:'');
@@ -758,8 +757,11 @@ function personalWheel(attempt) {
     <h2 class="section-title">${esc(attempt.outcome)}</h2></section>`;
   return feedbackBanner(null,`Het rad koos: ${attempt.outcome}`,attempt.budget_change?`Jouw biedbudget: ${attempt.budget_change.winner_before} → ${attempt.budget_change.winner_after}`:'');
 }
-function wheelIsFortune(c) {
-  return Boolean(c.wheel?.fortune_first&&c.wheel.index===0);
+function wheelIsFortune(c,index=c.wheel?.index) {
+  return index!=null&&index===(c.wheel?.fortune_index??(c.wheel?.fortune_first?0:null));
+}
+function wheelName(c,index=c.wheel.index) {
+  return c.wheel.mystery?'MYSTERY WHEEL':wheelIsFortune(c,index)?'WHEEL OF FORTUNE':'WHEEL OF DOOM';
 }
 function wheelAttempt(c) {
   const wheel=c.wheel;
@@ -771,14 +773,15 @@ function wheelNeedsTarget(attempt) {
   return ['steal','remove'].includes(attempt?.effect)&&!attempt.budget_change;
 }
 function wheelControls(c) {
+  const wheel=c.wheel;
   const attempt=wheelAttempt(c);
-  if(attempt?.kind==='shot'&&!attempt.outcome&&attempt.start_at>Date.now()/1000+serverOffset)return '<button class="btn full" disabled>SHOTJESRAD START ZO…</button>';
+  if(wheel.shot_pending)return `<button class="btn full" data-action="wheel_spin">${wheel.labels?.length?'DRAAI HET SHOTJESRAD':'VERDER'}</button>`;
   if(attempt&&!attempt.outcome)return '<button class="btn full" data-wheel-wait disabled>HET RAD DRAAIT…</button>';
   if(['shot_self','shot_host'].includes(attempt?.effect))return '<p>Het Shotjesrad verschijnt zo…</p>';
   if(wheelNeedsTarget(attempt))return '<p class="gold">Klik op een Aapje op het tv-scherm.</p>';
-  if(c.wheel.automatic&&attempt?.kind!=='shot')return '<p role="status">Het spel gaat automatisch verder.</p>';
   if(!attempt||attempt.effect==='reroll'||attempt.outcome.startsWith('🔄'))return '<button class="btn full" data-action="wheel_spin">DRAAI HET RAD</button>';
-  return `<button class="btn full" data-action="wheel_next">VOLGENDE →</button>`;
+  const next=wheel.index+1<wheel.players.length?` · ${wheelName(c,wheel.index+1)}`:'';
+  return `<button class="btn full" data-action="wheel_next">VOLGENDE${next} →</button>`;
 }
 function wheelTargetStage(attempt, player) {
   const options=state.players.filter(p=>p.id!==player.id);
@@ -801,9 +804,12 @@ function drinkPicture(image){
   return image?`<img class="drink-picture" src="${esc(image)}" alt="">`:'';
 }
 function wheelStage(c) {
-  const wheel=c.wheel, attempt=wheelAttempt(c), shot=attempt?.kind==='shot';
+  const wheel=c.wheel, pending=wheel.shot_pending;
+  const attempt=pending?null:wheelAttempt(c);
+  const shot=Boolean(pending)||attempt?.kind==='shot';
   const fortune=!shot&&wheelIsFortune(c), mystery=!shot&&wheel.mystery;
-  const player=shot?(playerOf(attempt.player)||{name:'De quizmaster'}):playerOf(wheel.players[wheel.index]);
+  const recipient=pending||attempt;
+  const player=shot?(playerOf(recipient.player)||{name:'De quizmaster'}):playerOf(wheel.players[wheel.index]);
   if(wheelNeedsTarget(attempt))return wheelTargetStage(attempt,player);
   const options=attempt?.labels||wheel.labels||(fortune?wheel.fortune_options:wheel.options);
   const arc=360/(options.length||1), colors=shot?['#116274','#8b3260','#28684e','#97482d','#3c5180','#76562b']:mystery?['#48236c','#241431','#603777','#301b49']:fortune?['#155e3c','#217a4f','#0a4b32','#2a8b55']:['#871c2b','#391117','#a52736','#55131f'];
@@ -816,7 +822,7 @@ function wheelStage(c) {
   const outcome=attempt?.outcome;
   const resultImage=images?.[attempt?.index];
   const angle=attempt&&options.length?3240-(attempt.index+.5)*arc:0;
-  const title=shot?'SHOTJESRAD VOOR '+(attempt.quizmaster?'DE QUIZMASTER':player.name.toUpperCase()):mystery?'🔮 MYSTERY WHEEL':fortune?'🍀 WHEEL OF FORTUNE 🏆':'😈 WHEEL OF DOOM 💀';
+  const title=shot?'SHOTJESRAD VOOR '+(recipient.quizmaster?'DE QUIZMASTER':player.name.toUpperCase()):mystery?'🔮 MYSTERY WHEEL':fortune?'🍀 WHEEL OF FORTUNE 🏆':'😈 WHEEL OF DOOM 💀';
   const sectors=options.map((label,i)=>{
     const icon=drinkPicture(images?.[i])||(shot||doomDrinks?'':mystery?'✦':fortune?['✦','☘','★'][i%3]:['✦','💀'][i%2]);
     return `<span class="wheel-sector ${images?.[i]?'has-bottle':''}" style="--label-angle:${(i+.5)*arc}deg">${icon?`<i aria-hidden="true">${icon}</i>`:''}<b>${esc(label.replace(/^[^\p{L}\p{N}+-]+/u,''))}</b></span>`;
@@ -824,7 +830,7 @@ function wheelStage(c) {
   return `<section class="wheel-stage wheel-show ${shot?'shot':mystery?'mystery':fortune?'fortune':'doom'} ${outcome?'wheel-revealed':''} ${doomDrinks?'doom-drinks':''} center">
     ${options.length?`<div class="wheel-machine"><div class="wheel-pointer" aria-hidden="true">▼</div><div class="wheel-disc" data-wheel-angle="${angle}" style="background:conic-gradient(${gradient});--wheel-angle:${outcome?angle:0}deg">${sectors}<div class="wheel-hub" aria-hidden="true">${shot?'✦':mystery?'?':fortune?'🍀':'💀'}</div></div></div>`:''}
     <div class="wheel-presentation"><h2>${esc(title)}</h2><div class="wheel-person">${avatar(player,'large')} <b>${esc(player?.name)}</b></div>
-    ${outcome?`${resultImage?`<div class="drink-reveal">${drinkPicture(resultImage)}</div>`:''}<h3 class="wheel-outcome">${esc(outcome)}</h3>${attempt.transfers?`<div class="heist-transfers">${attempt.transfers.map(t=>`<span>${esc(nameOf(t.id))} −2 🍺 → ${t.balance}</span>`).join('')}</div>`:''}${wheelBudgetResult(player,attempt)}`:attempt?'<p role="status">Het rad draait…</p>':''}</div>
+    ${outcome?`${resultImage?`<div class="drink-reveal">${drinkPicture(resultImage)}</div>`:''}<h3 class="wheel-outcome">${esc(outcome)}</h3>${attempt.transfers?`<div class="heist-transfers">${attempt.transfers.map(t=>`<span>${esc(nameOf(t.id))} −2 🍺 → ${t.balance}</span>`).join('')}</div>`:''}${wheelBudgetResult(player,attempt)}`:attempt?'<p role="status">Het rad draait…</p>':pending&&!options.length?'<p>Geen drank beschikbaar</p>':''}</div>
   </section>`;
 
 }
@@ -849,8 +855,7 @@ if(screen==='control'){
       if(!await host('singalong_result',{round_id:c.id,verdict:action==='singalong-pass'?'pass':'fail'}))button.disabled=false;
     }else if(['wheel_open','wheel_spin','wheel_next','wheel_target','rebus_ranking'].includes(action)){
       button.disabled=true;
-      if(action==='wheel_spin')playTone(360,.3);
-      if(!await host(action,{round_id:c.id,target:button.dataset.target,attempt_id:wheelAttempt(c)?.id}))button.disabled=false;
+      if(!await host(action,{round_id:c.id,slot:c.wheel?.index,target:button.dataset.target,attempt_id:wheelAttempt(c)?.id}))button.disabled=false;
     }
   });
 }
@@ -858,7 +863,7 @@ if(screen==='control'){
 if(screen==='control'||screen==='tv'){
   let lastSpin=null, lastTick=0, stopPlayed=false;
   setInterval(()=>{
-    const c=state?.current, attempt=c?.wheel?.open&&wheelAttempt(c), disc=$('[data-wheel-angle]');
+    const c=state?.current, attempt=c?.wheel?.open&&!c.wheel.shot_pending&&wheelAttempt(c), disc=$('[data-wheel-angle]');
     if(!attempt||!disc)return;
     const spinId=attempt.id||attempt.reveal_at;
     if(lastSpin!==spinId){lastSpin=spinId;lastTick=0;stopPlayed=false;}
@@ -869,6 +874,6 @@ if(screen==='control'||screen==='tv'){
     const slots=attempt.labels?.length||c.wheel.labels?.length||(wheelIsFortune(c)?c.wheel.fortune_options.length:c.wheel.options.length);
     const tick=Math.floor(angle*slots/360);
     if(tick!==lastTick&&progress<1){lastTick=tick;playTone(470+tick%3*60,.023);}
-    if(progress===1&&!stopPlayed){stopPlayed=true;const fortune=wheelIsFortune(c);playTone(fortune?920:280,.45);if(fortune)confetti();}
+    if(progress===1&&!stopPlayed){stopPlayed=true;const fortune=attempt.kind!=='shot'&&wheelIsFortune(c);playTone(fortune?920:280,.45);if(fortune)confetti();}
   },32);
 }

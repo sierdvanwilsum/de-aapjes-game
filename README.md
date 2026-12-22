@@ -73,7 +73,7 @@ Bij Instagram Higher or Lower verschijnt de feedback bij de gezamenlijke onthull
 
 **Minority Game:** zes opeenvolgende rondes vormen één spel en leveren pas na de gezamenlijke einduitslag slokken op. De zes paren staan in [bronmateriaal/minority](bronmateriaal/minority/), met herkenbare bestandsnamen. Op tv en telefoon staan de afbeeldingen naast elkaar met een VS-teken; de telefoonkaarten zijn aanklikbaar. Je kunt beide afbeeldingen per ronde vervangen onder **Host → Content → Minority Game**.
 
-**Raderen en laatste veiling:** na de minigame-uitslag draait het Wheel of Fortune automatisch voor de winnaar. Daarna draait het Wheel of Doom voor de twee laagst geëindigde spelers. Bij een uitkomst die een doelwit nodig heeft, kiest de host die speler. Na een Shotjesrad-uitkomst klikt de host op **Volgende**. De host regelt de muziek bij de René Le Blanc Challenge zelf en kiest daarna **Gehaald** of **Niet gehaald**. Gehaald opent de prijsuitreiking. Niet gehaald opent eerst het Wheel of Doom.
+**Raderen en laatste veiling:** klik na de minigame-uitslag op **Volgende**. Het Wheel of Doom komt eerst voor de laagst geëindigde spelers. Daarna volgt het Wheel of Fortune voor de winnaar. De host start iedere draai, ook van het Shotjesrad, en klikt na de uitkomst op **Volgende**. Bij een uitkomst die een doelwit nodig heeft, kiest de host die speler. De host regelt de muziek bij de René Le Blanc Challenge zelf en kiest daarna **Gehaald** of **Niet gehaald**. Gehaald opent de prijsuitreiking. Niet gehaald opent eerst het Wheel of Doom.
 
 ## Spelregels en scores
 

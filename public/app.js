@@ -43,6 +43,36 @@ function notify(message){const el=$('#toast');el.textContent=message;el.classLis
 function playTone(freq=520,duration=.16){if(!state?.settings.sound)return;try{soundCtx ||= new (window.AudioContext||window.webkitAudioContext)();const osc=soundCtx.createOscillator(),gain=soundCtx.createGain();osc.type='sine';osc.frequency.value=freq;gain.gain.setValueAtTime(.08,soundCtx.currentTime);gain.gain.exponentialRampToValueAtTime(.001,soundCtx.currentTime+duration);osc.connect(gain);gain.connect(soundCtx.destination);osc.start();osc.stop(soundCtx.currentTime+duration);}catch{}}
 function confetti(){const node=document.createElement('div');node.className='confetti';for(let i=0;i<80;i++){let p=document.createElement('i');p.style.left=Math.random()*100+'%';p.style.background=['#e5b657','#ba435b','#f8f0db','#67a27d'][i%4];p.style.animationDelay=Math.random()*1.5+'s';p.style.animationDuration=2+Math.random()*2+'s';node.appendChild(p);}document.body.appendChild(node);setTimeout(()=>node.remove(),4500);}
 async function controlGeoMedia(action){const video=$('[data-geo-video]'),audio=$('[data-geo-audio]'),status=$('#geo-playback-status');if(!video)return;const volume=Number($('#geo-volume')?.value||100)/100;if(action==='pause-geo-video'){video.pause();audio?.pause();if(status)status.textContent='Gepauzeerd';return;}if(action==='restart-geo-video'){video.currentTime=0;if(audio)audio.currentTime=0;}if(audio){video.muted=true;audio.muted=false;audio.volume=volume;try{const videoStart=video.play(),audioStart=audio.play();await Promise.all([videoStart,audioStart]);if(status)status.textContent='🔊 Geluid speelt via apart audiospoor';return;}catch{video.pause();audio.pause();}}video.muted=false;video.volume=volume;try{await video.play();if(status)status.textContent=audio?'Apart geluid niet beschikbaar; eigen videogeluid speelt':'🔊 Videogeluid speelt';}catch{if(status)status.textContent='Video kon niet starten';notify('Video kon niet starten. Probeer opnieuw.');}}
+let buttonClickBuffer;
+async function playButtonClick(){
+  if(state?.settings?.sound===false)return;
+  try{
+    soundCtx ||= new (window.AudioContext||window.webkitAudioContext)();
+    if(soundCtx.state==='suspended')await soundCtx.resume();
+    const rate=soundCtx.sampleRate;
+    if(!buttonClickBuffer){
+      buttonClickBuffer=soundCtx.createBuffer(1,Math.ceil(rate*.042),rate);
+      const samples=buttonClickBuffer.getChannelData(0);
+      for(let i=0;i<samples.length;i++){
+        const seconds=i/rate;
+        const press=Math.exp(-seconds*240);
+        const release=Math.exp(-Math.abs(seconds-.017)*500)*.38;
+        samples[i]=(Math.random()*2-1)*(press+release);
+      }
+    }
+    const source=soundCtx.createBufferSource(), tone=soundCtx.createBiquadFilter(), level=soundCtx.createGain();
+    source.buffer=buttonClickBuffer;
+    tone.type='bandpass';
+    tone.frequency.value=1850;
+    tone.Q.value=.8;
+    level.gain.value=.18;
+    source.connect(tone).connect(level).connect(soundCtx.destination);
+    source.start();
+  }catch{}
+}
+document.addEventListener('click',event=>{
+  if(event.target.closest('button:not(:disabled),a.btn[href]'))playButtonClick();
+},true);
 async function testTVSound(){try{soundCtx ||= new (window.AudioContext||window.webkitAudioContext)();await soundCtx.resume();const osc=soundCtx.createOscillator(),gain=soundCtx.createGain();osc.type='sine';osc.frequency.value=660;gain.gain.setValueAtTime(.001,soundCtx.currentTime);gain.gain.exponentialRampToValueAtTime(.18,soundCtx.currentTime+.05);gain.gain.exponentialRampToValueAtTime(.001,soundCtx.currentTime+.65);osc.connect(gain);gain.connect(soundCtx.destination);osc.start();osc.stop(soundCtx.currentTime+.7);notify('Testgeluid afgespeeld 🔊');}catch{notify('Testgeluid kon niet starten. Controleer de geluidsuitvoer van deze laptop.');}}
 async function post(path,data){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const result=await r.json();if(!r.ok)throw Error(result.error||'Er ging iets mis');return result;}
 async function host(action,payload={}){try{if(typeof validateLocalGeoBeforeHost==='function'&&!(await validateLocalGeoBeforeHost(action,payload)))return false;await post('/api/host',{token,action,payload});if(action==='new_session')notify('Nieuwe speelkamer aangemaakt');return true;}catch(e){notify(e.message);return false;}}
