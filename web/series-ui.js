@@ -680,35 +680,60 @@ function playFinaleCue(kind, step) {
 
 if(state) render();
 
-var drinkDraft, drinkHost;
 function drinkEditor(){
-  const drinks=drinkDraft||state.admin.settings.drinks||[];
-  const quizmaster=drinkHost??state.admin.settings.quizmaster;
-  return `<section class="card"><h2 class="section-title">Shotjesrad</h2><label>Quizmaster<select id="drink-host"><option value="">Quizmaster op tv</option>${state.players.map(p=>`<option value="${esc(p.id)}" ${p.id===quizmaster?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
-  ${drinks.map((d,i)=>`<div class="drink-edit" data-drink-row="${i}"><label>Drankje<input data-drink="name" value="${esc(d.name)}"></label><label>Kans (%)<input type="number" step="any" min="0" max="100" data-drink="weight" value="${d.weight}"></label>
-  ${drinkPicture(d.name,d.image)}<button class="btn small secondary" data-drink-action="image">Afbeelding</button><button class="btn small secondary" data-drink-action="remove">Verwijder</button></div>`).join('')}
-  <button class="btn secondary" data-drink-action="add">Drankje toevoegen</button> <button class="btn" data-drink-action="save">Bewaar Shotjesrad</button></section>`;
+  const {drink_inventory: drinks, settings} = state.admin;
+  return `<section class="card"><h2 class="section-title">Shotjesrad · ${state.mode==='live'?'Speelvoorraad':'Testvoorraad'}</h2>
+  <label>Quizmaster<select id="drink-host"><option value="">Quizmaster op tv</option>${state.players.map(p=>`<option value="${esc(p.id)}" ${p.id===settings.quizmaster?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
+  <div class="drink-stock-list">${(drinks||[]).map(d=>`<div class="drink-stock-row">
+    ${drinkPicture(d.name,d.image)}<div><strong>${esc(d.name)}</strong><small>${d.remaining===0?'Niet beschikbaar':'Beschikbaar'} · ${d.selected}× gekozen · ${d.remaining===null?'Voor meerdere draaien':d.remaining+' op voorraad'}</small></div>
+    <button class="btn small secondary" data-drink-stock="${esc(d.id)}">${d.remaining===0?'Vul aan':'Markeer leeg'}</button>
+  </div>`).join('')}</div>
+  ${globalThis.AAPJES_SUPABASE_URL?`<label class="drink-upload">Upload flesafbeeldingen<input type="file" id="drink-images" accept="image/png" multiple></label>`:''}</section>`;
 }
-function editDrinks(){
-  if(!drinkDraft)drinkDraft=(state.admin.settings.drinks||[]).map(d=>({...d}));
-  return drinkDraft;
-}
-document.addEventListener('input',event=>{
-  const field=event.target.dataset.drink;
-  if(field)editDrinks()[Number(event.target.closest('[data-drink-row]').dataset.drinkRow)][field]=field==='weight'?Number(event.target.value):event.target.value;
-  if(event.target.id==='drink-host')drinkHost=event.target.value;
-});
-document.addEventListener('click',async event=>{
-  const button=event.target.closest('[data-drink-action]');
-  if(!button)return;
-  const drinks=editDrinks(), index=Number(button.closest('[data-drink-row]')?.dataset.drinkRow);
-  switch(button.dataset.drinkAction){
-    case 'add': drinks.push({name:'',weight:0,image:''});break;
-    case 'remove': drinks.splice(index,1);break;
-    case 'image': {const drink=drinks[index];uploadImage('drink',url=>{drink.image=url;render();});return;}
-    case 'save': if(await host('drinks_config',{drinks,quizmaster:$('#drink-host').value})){drinkDraft=null;drinkHost=null;notify('Shotjesrad bewaard.');}break;
+document.addEventListener('change',async event=>{
+  if(event.target.id==='drink-host'){
+    await host('drinks_config',{quizmaster:event.target.value});
+    return;
+  }
+  if(event.target.id!=='drink-images')return;
+  const input=event.target;
+  const files=[...input.files];
+  const images=new Map(state.admin.drink_inventory.map(d=>[d.image.split('/').at(-1),d.image]));
+  if(files.some(file=>!images.has(file.name))){
+    notify('Selecteer de benoemde PNG-bestanden uit bronmateriaal/shotjesrad.');
+    input.value='';
+    return;
+  }
+  input.disabled=true;
+  const failed=[];
+  for(const file of files){
+    const path=images.get(file.name);
+    try{
+      const response=await fetch('/api/upload',{method:'POST',headers:{'Content-Type':'application/json','X-Game-Token':token},
+        body:JSON.stringify({content_type:'image/png',drink_image:path})});
+      const signed=await response.json();
+      if(!response.ok)throw Error(signed.error);
+      const key=signed.key.split('/').map(encodeURIComponent).join('/');
+      const url=`${window.AAPJES_SUPABASE_URL}/storage/v1/object/upload/sign/de-aapjes-media/${key}?token=${encodeURIComponent(signed.token)}`;
+      const uploaded=await fetch(url,{method:'PUT',headers:{apikey:window.AAPJES_SUPABASE_KEY,'Content-Type':'image/png'},body:file});
+      const verified=await fetch(path,{cache:'reload'});
+      if(!verified.ok||!verified.headers.get('Content-Type')?.startsWith('image/png'))throw Error(uploaded.status);
+    }catch{
+      failed.push(file.name);
+    }
   }
   render();
+  notify(failed.length?`Uploadcontrole mislukt: ${failed.join(', ')}`:`${files.length} flesafbeeldingen beschikbaar.`);
+});
+document.addEventListener('click',async event=>{
+  const button=event.target.closest('[data-drink-stock]');
+  if(!button)return;
+  const drink=state.admin.drink_inventory.find(d=>d.id===button.dataset.drinkStock);
+  if(!drink)return;
+  button.disabled=true;
+  if(!await host('drink_stock',{session_id:state.admin.session_id,id:drink.id,selected:drink.selected,available:drink.remaining===0})){
+    button.disabled=false;
+  }
 });
 
 function mysteryStage(c) {
@@ -729,6 +754,8 @@ function jokerAnnouncement(c) {
   return `<div class="joker-announcement" role="status">${c.exempt.map(id=>`<b>🃏 ${esc(nameOf(id))} heeft zijn Gouden Joker ingezet!</b>`).join('')}</div>`;
 }
 function personalWheel(attempt) {
+  if(attempt.kind==='shot')return `<section class="card center personal-shot" role="status">${drinkPicture(attempt.outcome,attempt.images?.[attempt.index])}
+    <h2 class="section-title">${esc(attempt.outcome)}</h2><p>Vrijwillig · alcoholvrij kan ook</p></section>`;
   return feedbackBanner(null,`Het rad koos: ${attempt.outcome}`,attempt.budget_change?`Jouw biedbudget: ${attempt.budget_change.winner_before} → ${attempt.budget_change.winner_after}`:'');
 }
 function wheelIsFortune(c) {
@@ -745,6 +772,7 @@ function wheelNeedsTarget(attempt) {
 }
 function wheelControls(c) {
   const attempt=wheelAttempt(c);
+  if(attempt?.kind==='shot'&&!attempt.outcome&&attempt.start_at>Date.now()/1000+serverOffset)return '<button class="btn full" disabled>SHOTJESRAD START ZO…</button>';
   if(attempt&&!attempt.outcome)return '<button class="btn full" data-wheel-wait disabled>HET RAD DRAAIT…</button>';
   if(['shot_self','shot_host'].includes(attempt?.effect))return '<p>Het Shotjesrad verschijnt zo…</p>';
   if(wheelNeedsTarget(attempt))return '<p class="gold">Klik op een Aapje op het tv-scherm.</p>';
@@ -774,7 +802,7 @@ function wheelPicture(label) {
   return index<0?'':`<i class="wheel-drink" style="--sprite-x:${index%3*50}%;--sprite-y:${index<3?0:100}%" aria-hidden="true"></i>`;
 }
 function drinkPicture(label,image){
-  return image?`<img class="drink-picture" src="${esc(image)}" alt="">`:wheelPicture(label)||'🥃';
+  return image?`<img class="drink-picture" src="${esc(image)}" alt="">`:wheelPicture(label);
 }
 function wheelStage(c) {
   const wheel=c.wheel, attempt=wheelAttempt(c), shot=attempt?.kind==='shot';
@@ -782,19 +810,19 @@ function wheelStage(c) {
   const player=shot?(playerOf(attempt.player)||{name:'De quizmaster'}):playerOf(wheel.players[wheel.index]);
   if(wheelNeedsTarget(attempt))return wheelTargetStage(attempt,player);
   const options=attempt?.labels||wheel.labels||(fortune?wheel.fortune_options:wheel.options);
-  const arc=360/options.length, colors=shot?['#076377','#8b3260','#28684e','#aa5225']:mystery?['#48236c','#241431','#603777','#301b49']:fortune?['#155e3c','#217a4f','#0a4b32','#2a8b55']:['#871c2b','#391117','#a52736','#55131f'];
-  const gradient=options.map((_,i)=>`${colors[i%4]} ${i*arc}deg ${(i+1)*arc}deg`).join(',');
+  const arc=360/(options.length||1), colors=shot?['#116274','#8b3260','#28684e','#97482d','#3c5180','#76562b']:mystery?['#48236c','#241431','#603777','#301b49']:fortune?['#155e3c','#217a4f','#0a4b32','#2a8b55']:['#871c2b','#391117','#a52736','#55131f'];
+  const gradient=options.map((_,i)=>`${colors[i%colors.length]} ${i*arc}deg ${(i+1)*arc}deg`).join(',');
   const outcome=attempt?.outcome;
-  const angle=attempt?3240-(attempt.index+.5)*arc:0;
+  const angle=attempt&&options.length?3240-(attempt.index+.5)*arc:0;
   const title=shot?'SHOTJESRAD VOOR '+(attempt.quizmaster?'DE QUIZMASTER':player.name.toUpperCase()):mystery?'🔮 MYSTERY WHEEL':fortune?'🍀 WHEEL OF FORTUNE 🏆':'😈 WHEEL OF DOOM 💀';
   const sectors=options.map((label,i)=>{
     const icon=shot?drinkPicture(label,attempt.images?.[i]):mystery?'✦':fortune?['✦','☘','★'][i%3]:wheelPicture(label)||['✦','💀'][i%2];
     return `<span class="wheel-sector" style="--label-angle:${(i+.5)*arc}deg"><i aria-hidden="true">${icon}</i><b>${esc(label.replace(/^[^\p{L}\p{N}+-]+/u,''))}</b></span>`;
   }).join('');
   return `<section class="wheel-stage wheel-show ${shot?'shot':mystery?'mystery':fortune?'fortune':'doom'} ${outcome?'wheel-revealed':''} center">
-    <div class="wheel-machine"><div class="wheel-pointer" aria-hidden="true">▼</div><div class="wheel-disc" data-wheel-angle="${angle}" style="background:conic-gradient(${gradient});--wheel-angle:${outcome?angle:0}deg">${sectors}<div class="wheel-hub" aria-hidden="true">${shot?'🍒':mystery?'?':fortune?'🍀':'💀'}</div></div></div>
+    ${options.length?`<div class="wheel-machine"><div class="wheel-pointer" aria-hidden="true">▼</div><div class="wheel-disc" data-wheel-angle="${angle}" style="background:conic-gradient(${gradient});--wheel-angle:${outcome?angle:0}deg">${sectors}<div class="wheel-hub" aria-hidden="true">${shot?'✦':mystery?'?':fortune?'🍀':'💀'}</div></div></div>`:''}
     <div class="wheel-presentation"><h2>${esc(title)}</h2><div class="wheel-person">${avatar(player,'large')} <b>${esc(player?.name)}</b></div>
-    ${outcome?`${shot?`<div class="drink-reveal">${drinkPicture(outcome,attempt.images?.[attempt.index])}</div>`:''}<h3 class="wheel-outcome">${esc(outcome)}</h3>${attempt.transfers?`<div class="heist-transfers">${attempt.transfers.map(t=>`<span>${esc(nameOf(t.id))} −2 🍺 → ${t.balance}</span>`).join('')}</div>`:''}${wheelBudgetResult(player,attempt)}`:attempt?'<p role="status">Het rad draait…</p>':''}</div>
+    ${outcome?`${shot?`<div class="drink-reveal">${drinkPicture(outcome,attempt.images?.[attempt.index])}</div>`:''}<h3 class="wheel-outcome">${esc(outcome)}</h3>${attempt.transfers?`<div class="heist-transfers">${attempt.transfers.map(t=>`<span>${esc(nameOf(t.id))} −2 🍺 → ${t.balance}</span>`).join('')}</div>`:''}${wheelBudgetResult(player,attempt)}${shot?'<p class="shot-note">Vrijwillig · alcoholvrij kan ook</p>':''}`:attempt?'<p role="status">Het rad draait…</p>':''}</div>
   </section>`;
 
 }

@@ -29,8 +29,23 @@ WHEEL_OPTIONS = ["👟 Adje Schoen", "🦌 Jägermeister", "⚡ STËLZ", "🖤 S
 
 SHOT_OPTIONS = (("Shotje voor de quizmaster", 10, "shot_host"),
                 ("Zelf aan het Shotjesrad draaien", 10, "shot_self"))
-DRINKS = [{"name": name, "weight": 20, "image": ""} for name in
-          ("Jägermeister", "STËLZ", "Salmari", "Kersenmix", "Alcoholvrije mysterymix")]
+DRINKS = [
+    {"id": slug, "name": name, "image": f"/bronmateriaal/shotjesrad/{slug}.png", "stock": stock}
+    for slug, name, stock in (
+        ("la-trappe-dubbel", "La Trappe Dubbel", 1),
+        ("la-trappe-tripel", "La Trappe Tripel", 1),
+        ("la-trappe-quadrupel", "La Trappe Quadrupel", 1),
+        ("jack-daniels-mini", "Jack Daniel's Tennessee Whiskey Mini", 1),
+        ("jagermeister-mini", "Jägermeister Original Mini", 1),
+        ("martini-rosso", "Martini Rosso", None),
+        ("bacardi-carta-blanca", "Bacardi Carta Blanca", None),
+        ("absolut-vodka", "Absolut Vodka", None),
+        ("kraft-saft-limoncello", "Kraft Saft Limoncello", None),
+        ("jagermeister-orange", "Jägermeister Orange", None),
+        ("salmari", "Salmari", None),
+    )
+]
+DRINK_IMAGES = {drink["image"] for drink in DRINKS}
 
 FORTUNE_OPTIONS = (
     ("+2 biedslokken", 11.5, "add2"), ("+1 biedslok", 7.5, "add1"),

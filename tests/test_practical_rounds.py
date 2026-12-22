@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from data import FORTUNE_OPTIONS
+from data import DRINKS, FORTUNE_OPTIONS, MYSTERY_OPTIONS
 from engine import Game, now
 
 
@@ -155,16 +155,65 @@ class PracticalRounds(unittest.TestCase):
                 self.assertEqual(c["wheel"]["index"], 1)
                 self.assertEqual(len(c["wheel"]["attempts"]), 2)
 
-    def test_drinks_config_and_decorative_slots(self):
-        from data import MYSTERY_OPTIONS
+    def test_shot_stock_shrinks_across_wheels_and_sessions(self):
+        game = self.game
+        game.start_round("perfect20")
+        game.host_action("skip", {})
+        c = game.s["current"]
+        payload = {"round_id": c["id"]}
+        self.assertEqual(len({d["image"] for d in DRINKS}), 11)
+        for pick in range(6):
+            wheel = c["wheel"] = game._wheel([self.a["id"]], fortune_first=pick % 2 == 0, opened=True)
+            wheel["mystery"] = pick in (2, 5)
+            with patch("engine.random.choices", return_value=[len(game._wheel_entries(wheel)) - 1]):
+                game.host_action("wheel_spin", payload)
+            wheel["attempts"][-1]["reveal_at"] = now() - 4
+            with patch("engine.random.choices", return_value=[0]) as choice:
+                game.tick()
+                game.tick()
+            choice.assert_called_once()
+            self.assertEqual(choice.call_args.kwargs["weights"], [1] * (11 - pick))
+            restored = Game(initial_state=game.s)
+            child = restored.s["current"]["wheel"]["attempts"][-1]
+            self.assertEqual(child["images"], [d["image"] for d in DRINKS[pick:]])
+            self.assertEqual(child["labels"], [d["name"] for d in DRINKS[pick:]])
+            with self.assertRaises(ValueError):
+                restored.host_action("wheel_spin", payload)
+            child["reveal_at"] = now() - 1
+            restored.tick()
+            self.assertEqual(restored.public_state(self.a["token"])["current"]["my_wheel"]["drink_id"], DRINKS[pick]["id"])
+            self.assertNotIn("my_wheel", restored.public_state(self.b["token"])["current"])
+            restored.host_action("wheel_next", {**payload, "attempt_id": child["id"]})
+            game, c = restored, restored.s["current"]
+
+        inventory = game.public_state(game.s["host_token"])["admin"]["drink_inventory"]
+        self.assertEqual([d["remaining"] for d in inventory], [0]*5 + [None]*6)
+        self.assertEqual([d["selected"] for d in inventory], [1]*6 + [0]*5)
+        update = {"id": DRINKS[0]["id"], "available": True, "selected": 1, "session_id": game.s["session_id"]}
+        game.host_action("drink_stock", update)
+        revision = game.s["revision"]
+        game.host_action("drink_stock", update)
+        self.assertEqual(game.s["revision"], revision)
+        self.assertEqual(game.s["drink_stock"][update["id"]], {"selected": 1, "remaining": 1})
+        game.host_action("drink_stock", {**update, "id": DRINKS[-1]["id"], "available": False, "selected": 0})
+        self.assertEqual(game.s["drink_stock"][DRINKS[-1]["id"]]["remaining"], 0)
+
+        game.host_action("start_christmas", {})
+        self.assertEqual(game.s["drink_stock"], {})
+        self.assertEqual(game.s["settings"]["drinks"], DRINKS)
+        self.assertEqual(game.s["mode"], "live")
+        with self.assertRaises(ValueError):
+            game.host_action("drink_stock", update)
+
+    def test_drinks_catalog_migration_and_decorative_slots(self):
         self.assertEqual(sum(row[1] for row in MYSTERY_OPTIONS), 100)
         self.assertEqual(MYSTERY_OPTIONS[1][1], 0)
-        config = {"drinks":[{"name":"Kersenmix","weight":100,"image":"/uploads/fles.jpg"}]}
-        self.game.host_action("drinks_config", config)
-        self.assertEqual(Game(initial_state=self.game.s).s["settings"]["drinks"],config["drinks"])
-        config["drinks"][0]["weight"] = 20
-        with self.assertRaises(ValueError):
-            self.game.host_action("drinks_config", config)
+        self.game.s["schema_version"] = 12
+        self.game.s["settings"]["drinks"] = [{"name": "Kersenmix", "weight": 100, "image": ""}]
+        self.game.s["settings"]["quizmaster"] = self.a["id"]
+        game = Game(initial_state=self.game.s)
+        self.assertEqual(game.s["settings"]["drinks"], DRINKS)
+        self.assertEqual(game.s["settings"]["quizmaster"], self.a["id"])
 
     def test_geo_draft_survives_reload_and_locks_at_deadline(self):
         self.game.start_round("geo")

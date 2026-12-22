@@ -87,7 +87,8 @@ def default_state():
             "history": [], "settings": {"budget": START_SIPS, "wheel": WHEEL_OPTIONS[:], "drinks": copy.deepcopy(DRINKS), "points": [10, 7, 5, 3, 1, 0],
                                       "timers": DEFAULT_TIMERS.copy(), "series_rounds": {"geo": 7, "minority": 6},
                                       "sound": True},
-            "awards_stage": -1, "revision": 0, "schema_version": 12,
+            "awards_stage": -1, "revision": 0, "schema_version": 13,
+            "drink_stock": {},
             "session_id": secrets.token_urlsafe(16), "mode": "test"}
 
 DOOM_REPLACEMENTS = {"vrijstelling": "-2 biedslokken", "mystery smaakchallenge": "-1 biedslok"}
@@ -101,8 +102,13 @@ def updated_doom_options(options):
 def migrate_state(state):
     """Keep old scores/history while updating only future content and schedule."""
     version = state.get("schema_version", 1)
-    if version >= 12:
+    if version >= 13:
         return False
+    if version == 12:
+        state["settings"]["drinks"] = copy.deepcopy(DRINKS)
+        state["drink_stock"] = {}
+        state["schema_version"] = 13
+        return True
     if version == 11:
         catalog = state["catalog"]["auction"]
         if not any(item.get("mystery_wheel") for item in catalog):
@@ -115,7 +121,7 @@ def migrate_state(state):
             state["schedule"] = schedule()
         state["settings"].setdefault("drinks", copy.deepcopy(DRINKS))
         state["schema_version"] = 12
-        return True
+        return migrate_state(state)
     if version == 10:
         settings = state["settings"]
         settings["wheel"] = updated_doom_options(settings.get("wheel", WHEEL_OPTIONS))
@@ -1126,17 +1132,39 @@ class Game:
         if self.s["history"] and self.s["history"][-1]["id"] == c["id"]:
             self.s["history"][-1]["results"] = copy.deepcopy(c["results"])
 
+    def _drink_inventory(self):
+        return [
+            {**drink, "remaining": drink["stock"], "selected": 0,
+             **self.s["drink_stock"].get(drink["id"], {})}
+            for drink in self.s["settings"]["drinks"]
+        ]
+
     def _reveal_wheel_reward(self, c):
         wheel = c.get("wheel")
         if not wheel or not wheel["attempts"]:
             return False
         attempt = wheel["attempts"][-1]
         if attempt.get("revealed") and attempt.get("effect") in ("shot_host", "shot_self") and now() >= attempt["reveal_at"] + 3:
-            drinks = self.s["settings"]["drinks"]
+            drinks = [drink for drink in self._drink_inventory() if drink["remaining"] != 0]
             quizmaster = attempt["effect"] == "shot_host"
             recipient = self.s["settings"].get("quizmaster") if quizmaster else attempt["player"]
-            child = self._spin(wheel, [(d["name"], d["weight"], "drink") for d in drinks], recipient, "shot")
-            child.update(quizmaster=quizmaster, images=[d["image"] for d in drinks], parent=attempt["id"])
+            if drinks:
+                child = self._spin(wheel, [(drink["name"], 1, "drink") for drink in drinks], recipient, "shot")
+                child["start_at"] += 2
+                child["reveal_at"] += 2
+                chosen = drinks[child["index"]]
+                remaining = chosen["remaining"]
+                self.s["drink_stock"][chosen["id"]] = {
+                    "selected": chosen["selected"] + 1,
+                    "remaining": None if remaining is None else remaining - 1,
+                }
+                child["drink_id"] = chosen["id"]
+            else:
+                child = {"id": secrets.token_hex(8), "player": recipient, "slot": wheel["index"],
+                         "kind": "shot", "labels": [], "revealed": True, "reveal_at": now(),
+                         "outcome": "Geen drank beschikbaar", "effect": "empty_stock"}
+                wheel["attempts"].append(child)
+            child.update(quizmaster=quizmaster, images=[drink["image"] for drink in drinks], parent=attempt["id"])
             self._sync_wheel_history(c)
             return True
         if attempt.get("revealed") or now() < attempt["reveal_at"]:
@@ -1193,6 +1221,7 @@ class Game:
                             if not attempt.get("revealed"):
                                 attempt.pop("outcome", None)
                                 attempt.pop("effect", None)
+                                attempt.pop("drink_id", None)
                     c["results"].pop("wheel_attempts", None)
                 c.pop("individual", None)
                 c.pop("before_players", None)
@@ -1253,7 +1282,8 @@ class Game:
                       "awards_stage": self.s["awards_stage"], "mode": self.s.get("mode", "test")}
             if host:
                 output["admin"] = {"catalog": copy.deepcopy(self.s["catalog"]), "schedule": self.s["schedule"][:],
-                                   "settings": copy.deepcopy(self.s["settings"]), "history": copy.deepcopy(self.s["history"])}
+                                   "settings": copy.deepcopy(self.s["settings"]), "history": copy.deepcopy(self.s["history"]),
+                                   "drink_inventory": self._drink_inventory(), "session_id": self.s["session_id"]}
             if self.s["awards_stage"] >= 0:
                 output["awards"] = self.awards()
                 output["award_steps"] = self.award_steps()
@@ -1313,22 +1343,26 @@ class Game:
         with self.lock:
             c = self.s["current"]
             if action == "drinks_config":
-                drinks = payload.get("drinks")
-                if not isinstance(drinks, list) or not 1 <= len(drinks) <= 16:
-                    raise ValueError("Kies 1 tot 16 drankjes")
-                for d in drinks:
-                    if (not isinstance(d, dict) or not isinstance(d.get("name"), str) or not 1 <= len(d["name"].strip()) <= 60
-                        or not isinstance(d.get("image"), str) or len(d["image"]) > 2048
-                        or (d["image"] and not d["image"].startswith(("https://", "/uploads/")))
-                        or type(d.get("weight")) not in (int, float) or not 0 <= d["weight"] <= 100):
-                        raise ValueError("Controleer naam, afbeelding en kans per drankje")
-                if not math.isclose(sum(d["weight"] for d in drinks), 100, abs_tol=0.000001):
-                    raise ValueError("Alle kansen moeten samen 100% zijn")
                 quizmaster = payload.get("quizmaster")
                 if quizmaster and not any(p["id"] == quizmaster for p in self.s["players"]):
                     raise ValueError("Kies een aanwezige quizmaster")
-                self.s["settings"].update(drinks=copy.deepcopy(drinks), quizmaster=quizmaster or None)
+                self.s["settings"]["quizmaster"] = quizmaster or None
                 self._save()
+                return
+            if action == "drink_stock":
+                if payload.get("session_id") != self.s["session_id"]:
+                    raise ValueError("De speelsessie is gewijzigd")
+                drink = next((item for item in self._drink_inventory() if item["id"] == payload.get("id")), None)
+                available = payload.get("available")
+                if drink is None or type(available) is not bool:
+                    raise ValueError("Ongeldige voorraadwijziging")
+                if (drink["remaining"] != 0) != available:
+                    if drink["selected"] != payload.get("selected"):
+                        raise ValueError("De voorraad is inmiddels gewijzigd")
+                    self.s["drink_stock"][drink["id"]] = {
+                        "selected": drink["selected"], "remaining": drink["stock"] if available else 0,
+                    }
+                    self._save()
                 return
             if action == "wheel_config":
                 options = payload.get("options")

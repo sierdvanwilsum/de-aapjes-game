@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
+from data import DRINK_IMAGES
 from engine import Game
 
 ROOT = Path(__file__).resolve().parent
@@ -246,6 +247,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             ensure_audio_sidecar(path, root)
             self._file(path, {**LOCATION_TYPES, **AUDIO_TYPES}[path.suffix.lower()])
+        elif route.path in DRINK_IMAGES:
+            self._file(ROOT / route.path.lstrip("/"), "image/png")
         elif route.path.startswith("/bronmateriaal/instagram/"):
             relative = unquote(route.path[len("/bronmateriaal/instagram/"):])
             root = INSTAGRAM_SOURCES.resolve()

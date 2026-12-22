@@ -9,7 +9,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, quote, urlparse
 from urllib.request import Request, urlopen
 
-from data import KINDS
+from data import DRINK_IMAGES, KINDS
 from engine import Game, default_state
 
 
@@ -116,6 +116,8 @@ def _run_mutation(room_id, initial_state, action):
 
 
 def _source_media_path(path):
+    if path in DRINK_IMAGES:
+        return path[1:], path.rsplit("/", 1)[-1]
     prefixes = ("/bronmateriaal/instagram/", "/bronmateriaal/minority/", "/bronmateriaal/locaties/", "/bronmateriaal/rebus/")
     prefix = next((item for item in prefixes if path.startswith(item)), None)
     if prefix:
@@ -301,19 +303,20 @@ class handler(BaseHTTPRequestHandler):
                 if not key or ".." in relative.split("/") or "\\" in relative:
                     raise APIError("Ongeldige mediareferentie", 404)
                 media_token = query.get("token", [""])[0]
-                loaded = load_state()
-                game = Game(initial_state=loaded["state"])
-                current = game.s.get("current") or {}
-                if not game.is_host(media_token) and not game.player(media_token) and path not in _public_game_media_paths(game):
-                    raise APIError("Spelertoegang nodig", 403)
-                caption_paths = {item.get("caption_image") for item in game.s["catalog"].get("rebus", []) if item.get("caption_image")}
-                if path in caption_paths and not game.is_host(media_token):
-                    if current.get("kind") != "rebus" or current.get("phase") != "results" or current.get("content", {}).get("caption_image") != path:
-                        raise APIError("De originele caption verschijnt pas na de uitslag", 403)
+                if path not in DRINK_IMAGES:
+                    loaded = load_state()
+                    game = Game(initial_state=loaded["state"])
+                    current = game.s.get("current") or {}
+                    if not game.is_host(media_token) and not game.player(media_token) and path not in _public_game_media_paths(game):
+                        raise APIError("Spelertoegang nodig", 403)
+                    caption_paths = {item.get("caption_image") for item in game.s["catalog"].get("rebus", []) if item.get("caption_image")}
+                    if path in caption_paths and not game.is_host(media_token):
+                        if current.get("kind") != "rebus" or current.get("phase") != "results" or current.get("content", {}).get("caption_image") != path:
+                            raise APIError("De originele caption verschijnt pas na de uitslag", 403)
                 target = _signed_media_url(key)
                 self.send_response(302)
                 self.send_header("Location", target)
-                self.send_header("Cache-Control", "private, no-store")
+                self.send_header("Cache-Control", "public, max-age=300" if path in DRINK_IMAGES else "private, no-store")
                 self.end_headers()
             else:
                 self.send_error(404)
@@ -403,7 +406,13 @@ class handler(BaseHTTPRequestHandler):
         }
         if mime not in extensions:
             raise APIError("Upload een JPG, PNG, WebP, GIF, MP4 of WebM")
-        key = "uploads/" + secrets.token_hex(16) + extensions[mime]
+        drink_image = body.get("drink_image")
+        if drink_image is not None:
+            if mime != "image/png" or drink_image not in DRINK_IMAGES:
+                raise APIError("Onbekende flesafbeelding")
+            key = drink_image[1:]
+        else:
+            key = "uploads/" + secrets.token_hex(16) + extensions[mime]
         result = _supabase(
             "/storage/v1/object/upload/sign/" + quote(BUCKET, safe="") + "/" + quote(key, safe="/"),
             "POST",
@@ -413,6 +422,6 @@ class handler(BaseHTTPRequestHandler):
             {
                 "key": key,
                 "token": result.get("token"),
-                "url": "/uploads/" + quote(key[len("uploads/"):], safe=""),
+                "url": "/" + quote(key, safe="/"),
             }
         )
