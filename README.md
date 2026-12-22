@@ -6,7 +6,7 @@ De vaste werkwijze staat in [AGENTS.md](AGENTS.md). De online spelmedia horen in
 
 De host kan met **START KERSTDINER** een schone definitieve sessie starten. Testresultaten, spelers en bots worden daarbij gewist; vragen, media en instellingen blijven bewaard. De definitieve sessie heeft maximaal tien echte spelers. Instagram Higher or Lower toont alle spelers dezelfde vergelijking met 25 seconden antwoordtijd. De langste streak wint.
 
-De standaardvolgorde is Perfect 20 → Rebus Race → Auction 1 → Instagram Higher or Lower → GeoGuessr → Mystery Auction → Memory Madness → Closest Wins → Auction 3 → Minority Game → Reaction Battle → Auction 4 → Award Show.
+De standaardvolgorde is Perfect 20 → Rebus Race → Auction 1 (Pink Prison) → Instagram Higher or Lower → GeoGuessr → Auction 2 (Mystery Auction · Gouden Joker) → Memory Madness → Closest Wins → Auction 3 (Mystery Auction · Mystery Wheel) → Minority Game → Auction 4 (TikTok Challenge) → Reaction Battle → Auction 5 (René Le Blanc Challenge) → Award Show.
 
 ## Snel starten
 

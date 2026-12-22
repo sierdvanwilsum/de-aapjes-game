@@ -1330,9 +1330,12 @@ class Game:
                       "me": me["id"] if me else None, "host": host,
                       "awards_stage": self.s["awards_stage"], "mode": self.s.get("mode", "test")}
             if host:
-                output["admin"] = {"catalog": copy.deepcopy(self.s["catalog"]), "schedule": self.s["schedule"][:],
-                                   "settings": copy.deepcopy(self.s["settings"]), "history": copy.deepcopy(self.s["history"]),
-                                   "drink_inventory": self._drink_inventory(), "session_id": self.s["session_id"]}
+                output["admin"] = {
+                    "catalog": copy.deepcopy(self.s["catalog"]), "schedule": self.s["schedule"][:],
+                    "default_schedule": schedule(), "auction_count": self.s["counts"]["auction"],
+                    "settings": copy.deepcopy(self.s["settings"]), "history": copy.deepcopy(self.s["history"]),
+                    "drink_inventory": self._drink_inventory(), "session_id": self.s["session_id"],
+                }
             if self.s["awards_stage"] >= 0:
                 output["awards"] = self.awards()
                 output["award_steps"] = self.award_steps()

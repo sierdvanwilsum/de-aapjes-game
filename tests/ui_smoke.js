@@ -6,7 +6,7 @@ const seriesSource = read('web/series-ui.js').replace(/window\.(roundHead|render
 const documentStub = {addEventListener() {}, querySelector() {return null;}};
 function makeApp(screen) {
   return new Function('document','location','localStorage','setInterval','URLSearchParams','structuredClone', appSource+seriesSource+
-    '; return {setState: s => state=s, setContent: (kind,item) => {selectedKind=kind; draft=item;}, setContentAt: (kind,index) => {selectedKind=kind; selectedIndex=index; draft=null;}, setLocalFiles: entries => {localGeoFiles.clear();localGeoFolder="Testmap";entries.forEach(([key,url])=>localGeoFiles.set(key,{url,file:{type:"video/mp4"}}));}, findLocalGeo, renderField, renderActive, renderTVActive, renderIntro, renderCountdown, renderResults, renderPlayer, renderHost, renderControl, renderChristmasConfirmation, personalOutcome, adminContent, adminSettings, renderAwards, renderGeoPreview, locationSourceTile, memoryTiming};')(
+    '; return {setState: s => state=s, setContent: (kind,item) => {selectedKind=kind; draft=item;}, setContentAt: (kind,index) => {selectedKind=kind; selectedIndex=index; draft=null;}, setLocalFiles: entries => {localGeoFiles.clear();localGeoFolder="Testmap";entries.forEach(([key,url])=>localGeoFiles.set(key,{url,file:{type:"video/mp4"}}));}, findLocalGeo, renderField, renderActive, renderTVActive, renderIntro, renderCountdown, renderResults, renderPlayer, renderHost, renderControl, renderChristmasConfirmation, personalOutcome, adminContent, adminSettings, adminSchedule, renderAwards, renderGeoPreview, locationSourceTile, memoryTiming};')(
       documentStub,{search:'?screen='+screen},{getItem(){return '';}},()=>{},class {get(){return screen;}},value=>JSON.parse(JSON.stringify(value)));
 }
 const sample=JSON.parse(read('examples/import-template.json'));
@@ -33,6 +33,25 @@ assert(wheelView.renderResults(wheelRound,true).includes('wheel-show mystery'),'
 wheelRound.wheel.attempts=[{slot:0,kind:'shot',quizmaster:true,player:null,index:0,labels:['Jägermeister Original Mini'],images:['/bronmateriaal/shotjesrad/jagermeister-mini.png'],outcome:'Jägermeister Original Mini',effect:'drink'}];
 const shotScreen=wheelView.renderResults(wheelRound,true);
 assert(shotScreen.includes('SHOTJESRAD VOOR DE QUIZMASTER')&&shotScreen.includes('drink-reveal'),'Shotjesrad mist ontvanger of grote drankafbeelding');
+const scheduleHost=makeApp('host');
+const hostSchedule=mkState(null);
+hostSchedule.admin.schedule=['perfect20','auction','geo','auction','memory','auction','auction','auction'];
+hostSchedule.admin.catalog={...hostSchedule.admin.catalog,auction:[
+  {title:'Pink Prison'}, {title:'Mystery Auction',mystery:true}, {title:'Mystery Auction',mystery:true,mystery_wheel:true},
+  {title:'TikTok Challenge'}, {title:'René Le Blanc Challenge'}
+]};
+scheduleHost.setState(hostSchedule);
+const scheduleHtml=scheduleHost.adminSchedule();
+assert(scheduleHtml.includes('Auction 2 · Mystery Auction · Gouden Joker')&&scheduleHtml.includes('Auction 3 · Mystery Auction · Mystery Wheel'),'Beide Mystery Auctions moeten herkenbaar in het schema staan');
+assert(scheduleHtml.includes('Auction 1 · Pink Prison')&&scheduleHtml.includes('Auction 4 · TikTok Challenge')&&scheduleHtml.includes('Auction 5 · René Le Blanc Challenge'),'Gewone Auctions missen hun nummer of titel');
+hostSchedule.cursor=2;
+hostSchedule.admin.auction_count=2;
+assert(scheduleHost.adminSchedule().includes('Auction 3 · Mystery Auction · Mystery Wheel'),'Volgende geplande Auction houdt geen rekening met handmatig gestarte Auctions');
+hostSchedule.admin.default_schedule=['perfect20','auction','geo','auction','memory','auction','reaction','auction','auction'];
+hostSchedule.admin.schedule=hostSchedule.admin.default_schedule.slice(0,-1);
+hostSchedule.cursor=hostSchedule.admin.schedule.length;
+const legacySchedule=scheduleHost.adminSchedule();
+assert(legacySchedule.includes('Speelschema bij START KERSTDINER')&&legacySchedule.includes('<li>Auction 5 · René Le Blanc Challenge</li>'),'Ouder schema moet ook de volledige volgorde voor een nieuwe sessie tonen');
 const controlGeo=makeApp('control');
 controlGeo.setState({...mkState(null),mode:'live'});
 assert(!controlGeo.renderControl().includes('open-christmas-confirm')&&!controlGeo.renderControl().includes('RESET HELE SPEL'),'Resetknop mag niet op het tv-regiescherm staan');
