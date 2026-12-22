@@ -87,12 +87,27 @@ def default_state():
             "history": [], "settings": {"budget": START_SIPS, "wheel": WHEEL_OPTIONS[:], "drinks": copy.deepcopy(DRINKS), "points": [10, 7, 5, 3, 1, 0],
                                       "timers": DEFAULT_TIMERS.copy(), "series_rounds": {"geo": 7, "minority": 6},
                                       "sound": True},
-            "awards_stage": -1, "revision": 0, "schema_version": 13,
+            "awards_stage": -1, "revision": 0, "schema_version": 14,
             "drink_stock": {},
             "session_id": secrets.token_urlsafe(16), "mode": "test"}
 
 DOOM_REPLACEMENTS = {"vrijstelling": "-2 biedslokken", "mystery smaakchallenge": "-1 biedslok"}
-WHEEL_BUDGET_DELTAS = {"add1": 1, "add2": 2, "lose1": -1, "lose2": -2}
+WHEEL_BUDGET_DELTAS = {"add1": 1, "add2": 2, "lose1": -1, "lose2": -2, "lose3": -3}
+DOOM_CATALOG_LABELS = {
+    "jägermeister", "stëlz", "salmari", "kersenmix", "zure citroenchallenge", "alcoholvrije mysterymix",
+    *(drink["name"].casefold() for drink in DRINKS),
+}
+DOOM_FIXED_LABELS = {
+    "adje schoen", "nog een keer draaien", "vrijstelling", "mystery smaakchallenge",
+    *(f"{amount} bied{unit}" for amount in (1, 2, 3) for unit in ("slok", "slokken")),
+    *(option[0].casefold() for option in SHOT_OPTIONS),
+}
+
+
+def doom_catalog_options(options):
+    extra = [option for option in options
+             if re.sub(r"^[^\w]+", "", option.strip()).casefold() not in DOOM_CATALOG_LABELS | DOOM_FIXED_LABELS]
+    return [*WHEEL_OPTIONS, *dict.fromkeys(extra)]
 
 def updated_doom_options(options):
     return [DOOM_REPLACEMENTS.get(re.sub(r"^[^\w]+", "", option.strip()).casefold(), option)
@@ -102,13 +117,29 @@ def updated_doom_options(options):
 def migrate_state(state):
     """Keep old scores/history while updating only future content and schedule."""
     version = state.get("schema_version", 1)
-    if version >= 13:
+    if version >= 14:
         return False
+    if version == 13:
+        settings = state["settings"]
+        settings["wheel"] = doom_catalog_options(settings.get("wheel", []))
+        wheel = (state.get("current") or {}).get("wheel")
+        if wheel and not wheel["done"]:
+            wheel["options"] = doom_catalog_options(wheel["options"])
+        if wheel and wheel.get("mystery"):
+            for attempt in wheel["attempts"]:
+                attempt["labels"] = [
+                    "Adje Schoen" if label.startswith("Adje Schoen ·") else label
+                    for label in attempt["labels"]
+                ]
+                if attempt["outcome"].startswith("Adje Schoen ·"):
+                    attempt["outcome"] = "Adje Schoen"
+        state["schema_version"] = 14
+        return True
     if version == 12:
         state["settings"]["drinks"] = copy.deepcopy(DRINKS)
         state["drink_stock"] = {}
         state["schema_version"] = 13
-        return True
+        return migrate_state(state)
     if version == 11:
         catalog = state["catalog"]["auction"]
         if not any(item.get("mystery_wheel") for item in catalog):
@@ -1111,19 +1142,36 @@ class Game:
             return MYSTERY_OPTIONS
         if wheel.get("fortune_first") and wheel["index"] == 0:
             return FORTUNE_OPTIONS
-        entries = [(name, 80 / len(wheel["options"]),
-                    "reroll" if name.startswith("🔄") else
-                    {"-2 biedslokken": "lose2", "-1 biedslok": "lose1"}.get(name, "doom"))
+        drinks = self._available_drinks()
+        weight = 80 / (len(wheel["options"]) + len(drinks))
+        entries = [(name, weight, "reroll" if name.startswith("🔄") else
+                    {"-3 biedslokken": "lose3", "-2 biedslokken": "lose2"}.get(name, "doom"))
                    for name in wheel["options"]]
+        entries.extend((drink["name"], weight, "drink", drink) for drink in drinks)
         return [*entries, *SHOT_OPTIONS]
+
+    @staticmethod
+    def _wheel_images(entries):
+        return [entry[3]["image"] if len(entry) == 4 else "" for entry in entries]
 
     def _spin(self, wheel, entries, player, kind):
         index = random.choices(range(len(entries)), weights=[item[1] for item in entries])[0]
-        outcome, _, effect = entries[index]
+        outcome, _, effect, *selected = entries[index]
         start = now()
         attempt = {"id": secrets.token_hex(8), "player": player, "slot": wheel["index"], "kind": kind,
                    "labels": [item[0] for item in entries], "index": index, "outcome": outcome,
                    "effect": effect, "start_at": start, "reveal_at": start + 10}
+        images = self._wheel_images(entries)
+        if any(images):
+            attempt["images"] = images
+        if selected:
+            chosen = selected[0]
+            remaining = chosen["remaining"]
+            self.s["drink_stock"][chosen["id"]] = {
+                "selected": chosen["selected"] + 1,
+                "remaining": None if remaining is None else remaining - 1,
+            }
+            attempt["drink_id"] = chosen["id"]
         wheel["attempts"].append(attempt)
         return attempt
 
@@ -1139,32 +1187,28 @@ class Game:
             for drink in self.s["settings"]["drinks"]
         ]
 
+    def _available_drinks(self):
+        return [drink for drink in self._drink_inventory() if drink["remaining"] != 0]
+
     def _reveal_wheel_reward(self, c):
         wheel = c.get("wheel")
         if not wheel or not wheel["attempts"]:
             return False
         attempt = wheel["attempts"][-1]
         if attempt.get("revealed") and attempt.get("effect") in ("shot_host", "shot_self") and now() >= attempt["reveal_at"] + 3:
-            drinks = [drink for drink in self._drink_inventory() if drink["remaining"] != 0]
+            drinks = self._available_drinks()
             quizmaster = attempt["effect"] == "shot_host"
             recipient = self.s["settings"].get("quizmaster") if quizmaster else attempt["player"]
             if drinks:
-                child = self._spin(wheel, [(drink["name"], 1, "drink") for drink in drinks], recipient, "shot")
+                child = self._spin(wheel, [(drink["name"], 1, "drink", drink) for drink in drinks], recipient, "shot")
                 child["start_at"] += 2
                 child["reveal_at"] += 2
-                chosen = drinks[child["index"]]
-                remaining = chosen["remaining"]
-                self.s["drink_stock"][chosen["id"]] = {
-                    "selected": chosen["selected"] + 1,
-                    "remaining": None if remaining is None else remaining - 1,
-                }
-                child["drink_id"] = chosen["id"]
             else:
                 child = {"id": secrets.token_hex(8), "player": recipient, "slot": wheel["index"],
                          "kind": "shot", "labels": [], "revealed": True, "reveal_at": now(),
                          "outcome": "Geen drank beschikbaar", "effect": "empty_stock"}
                 wheel["attempts"].append(child)
-            child.update(quizmaster=quizmaster, images=[drink["image"] for drink in drinks], parent=attempt["id"])
+            child.update(quizmaster=quizmaster, parent=attempt["id"])
             self._sync_wheel_history(c)
             return True
         if attempt.get("revealed") or now() < attempt["reveal_at"]:
@@ -1217,7 +1261,11 @@ class Game:
                     else:
                         c["wheel"]["fortune_options"] = [option[0] for option in FORTUNE_OPTIONS]
                         if not c["wheel"]["done"]:
-                            c["wheel"]["labels"] = [entry[0] for entry in self._wheel_entries(c["wheel"])]
+                            entries = self._wheel_entries(c["wheel"])
+                            c["wheel"]["labels"] = [entry[0] for entry in entries]
+                            images = self._wheel_images(entries)
+                            if any(images):
+                                c["wheel"]["images"] = images
                         for attempt in c["wheel"]["attempts"]:
                             if not attempt.get("revealed"):
                                 attempt.pop("outcome", None)
@@ -1369,7 +1417,7 @@ class Game:
                 options = payload.get("options")
                 if not isinstance(options, list) or not 2 <= len(options) <= 16 or any(not isinstance(item, str) or not 1 <= len(item.strip()) <= 60 for item in options) or not any(not item.startswith("🔄") for item in options):
                     raise ValueError("Gebruik 2 tot 16 korte vakken, met minstens één gewone uitkomst")
-                self.s["settings"]["wheel"] = updated_doom_options([item.strip() for item in options])
+                self.s["settings"]["wheel"] = doom_catalog_options([item.strip() for item in options])
                 self._save()
                 return
             if action == "rebus_ranking":

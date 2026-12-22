@@ -434,7 +434,7 @@ window.adminSettings = function() {
   html=html.replace(/(<input type="number" min="5" max="300" data-timer-kind="memory" value=")\d+("\s*)>/, (_, start, end) => `${start}200${end} disabled>`);
   html=html.replace('min="5" max="300" data-timer-kind="reaction"', 'min="20" max="300" data-timer-kind="reaction"');
   html=html.replace('<div class="card span-12"><h2 class="section-title">Importeren', `<div class="card span-12"><h2 class="section-title">Minigames met meerdere rondes</h2><p>Minority Game heeft altijd zes vragen. GeoGuessr telt afstanden op en geeft pas na de laatste locatie slokken.</p><label>GeoGuessr-locaties per spel<input id="geo-round-count" type="number" min="1" max="${state.admin.catalog.geo.length}" value="${state.admin.settings.series_rounds?.geo||8}"></label></div><div class="card span-12"><h2 class="section-title">Importeren`);
-  return html+`<section class="card"><h2 class="section-title">Wheel of Doom</h2><label for="wheel-options">Eén vak per regel. Begin een herkansing met 🔄.</label><textarea id="wheel-options" rows="10">${esc((state.admin.settings.wheel||[]).join('\n'))}</textarea><button class="btn" data-action="save-wheel">Bewaar vakken</button></section>${drinkEditor()}`;
+  return html+`<section class="card"><h2 class="section-title">Wheel of Doom</h2><label for="wheel-options">Eén uitkomst per regel. Begin een herkansing met 🔄.</label><textarea id="wheel-options" rows="10">${esc((state.admin.settings.wheel||[]).join('\n'))}</textarea><button class="btn" data-action="save-wheel">Bewaar vakken</button></section>${drinkEditor()}`;
 };
 const previousField = window.renderField;
 window.renderField = function(path,label,type='text') {
@@ -685,7 +685,7 @@ function drinkEditor(){
   return `<section class="card"><h2 class="section-title">Shotjesrad · ${state.mode==='live'?'Speelvoorraad':'Testvoorraad'}</h2>
   <label>Quizmaster<select id="drink-host"><option value="">Quizmaster op tv</option>${state.players.map(p=>`<option value="${esc(p.id)}" ${p.id===settings.quizmaster?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
   <div class="drink-stock-list">${(drinks||[]).map(d=>`<div class="drink-stock-row">
-    ${drinkPicture(d.name,d.image)}<div><strong>${esc(d.name)}</strong><small>${d.remaining===0?'Niet beschikbaar':'Beschikbaar'} · ${d.selected}× gekozen · ${d.remaining===null?'Voor meerdere draaien':d.remaining+' op voorraad'}</small></div>
+    ${drinkPicture(d.image)}<div><strong>${esc(d.name)}</strong><small>${d.remaining===0?'Niet beschikbaar':'Beschikbaar'} · ${d.selected}× gekozen · ${d.remaining===null?'Voor meerdere draaien':d.remaining+' op voorraad'}</small></div>
     <button class="btn small secondary" data-drink-stock="${esc(d.id)}">${d.remaining===0?'Vul aan':'Markeer leeg'}</button>
   </div>`).join('')}</div>
   ${globalThis.AAPJES_SUPABASE_URL?`<label class="drink-upload">Upload flesafbeeldingen<input type="file" id="drink-images" accept="image/png" multiple></label>`:''}</section>`;
@@ -754,8 +754,8 @@ function jokerAnnouncement(c) {
   return `<div class="joker-announcement" role="status">${c.exempt.map(id=>`<b>🃏 ${esc(nameOf(id))} heeft zijn Gouden Joker ingezet!</b>`).join('')}</div>`;
 }
 function personalWheel(attempt) {
-  if(attempt.kind==='shot')return `<section class="card center personal-shot" role="status">${drinkPicture(attempt.outcome,attempt.images?.[attempt.index])}
-    <h2 class="section-title">${esc(attempt.outcome)}</h2><p>Vrijwillig · alcoholvrij kan ook</p></section>`;
+  if(attempt.kind==='shot')return `<section class="card center personal-shot" role="status">${drinkPicture(attempt.images?.[attempt.index])}
+    <h2 class="section-title">${esc(attempt.outcome)}</h2></section>`;
   return feedbackBanner(null,`Het rad koos: ${attempt.outcome}`,attempt.budget_change?`Jouw biedbudget: ${attempt.budget_change.winner_before} → ${attempt.budget_change.winner_after}`:'');
 }
 function wheelIsFortune(c) {
@@ -796,13 +796,8 @@ function wheelBudgetResult(player, attempt) {
   const title=steal?`${winner} steelt ${change.amount} ${unit} van ${target}!`:`${change.amount} ${unit} van ${target} ${change.amount===1?'verdwijnt':'verdwijnen'}!`;
   return `<h3>${title}</h3><div class="wheel-budget-change"><span>${target} · 🍺 ${change.target_before} → ${change.target_after} <b class="wheel-loss">−${change.amount}</b></span>${steal?`<span>${winner} · 🍺 ${change.winner_before} → ${change.winner_after}</span>`:''}</div>`;
 }
-function wheelPicture(label) {
-  const variants=['jäger','stëlz','salmari','kersen','citroen','alcoholvrij'];
-  const index=variants.findIndex(word=>label.toLocaleLowerCase().includes(word));
-  return index<0?'':`<i class="wheel-drink" style="--sprite-x:${index%3*50}%;--sprite-y:${index<3?0:100}%" aria-hidden="true"></i>`;
-}
-function drinkPicture(label,image){
-  return image?`<img class="drink-picture" src="${esc(image)}" alt="">`:wheelPicture(label);
+function drinkPicture(image){
+  return image?`<img class="drink-picture" src="${esc(image)}" alt="">`:'';
 }
 function wheelStage(c) {
   const wheel=c.wheel, attempt=wheelAttempt(c), shot=attempt?.kind==='shot';
@@ -811,18 +806,24 @@ function wheelStage(c) {
   if(wheelNeedsTarget(attempt))return wheelTargetStage(attempt,player);
   const options=attempt?.labels||wheel.labels||(fortune?wheel.fortune_options:wheel.options);
   const arc=360/(options.length||1), colors=shot?['#116274','#8b3260','#28684e','#97482d','#3c5180','#76562b']:mystery?['#48236c','#241431','#603777','#301b49']:fortune?['#155e3c','#217a4f','#0a4b32','#2a8b55']:['#871c2b','#391117','#a52736','#55131f'];
-  const gradient=options.map((_,i)=>`${colors[i%colors.length]} ${i*arc}deg ${(i+1)*arc}deg`).join(',');
+  const images=attempt?attempt.images:wheel.images;
+  const doomDrinks=!shot&&!mystery&&!fortune&&images?.some(Boolean);
+  const gradient=options.map((_,i)=>{
+    const color=i%colors.length;
+    return `${colors[doomDrinks&&i===options.length-1&&color===0?1:color]} ${i*arc}deg ${(i+1)*arc}deg`;
+  }).join(',');
   const outcome=attempt?.outcome;
+  const resultImage=images?.[attempt?.index];
   const angle=attempt&&options.length?3240-(attempt.index+.5)*arc:0;
   const title=shot?'SHOTJESRAD VOOR '+(attempt.quizmaster?'DE QUIZMASTER':player.name.toUpperCase()):mystery?'🔮 MYSTERY WHEEL':fortune?'🍀 WHEEL OF FORTUNE 🏆':'😈 WHEEL OF DOOM 💀';
   const sectors=options.map((label,i)=>{
-    const icon=shot?drinkPicture(label,attempt.images?.[i]):mystery?'✦':fortune?['✦','☘','★'][i%3]:wheelPicture(label)||['✦','💀'][i%2];
-    return `<span class="wheel-sector" style="--label-angle:${(i+.5)*arc}deg"><i aria-hidden="true">${icon}</i><b>${esc(label.replace(/^[^\p{L}\p{N}+-]+/u,''))}</b></span>`;
+    const icon=drinkPicture(images?.[i])||(shot||doomDrinks?'':mystery?'✦':fortune?['✦','☘','★'][i%3]:['✦','💀'][i%2]);
+    return `<span class="wheel-sector ${images?.[i]?'has-bottle':''}" style="--label-angle:${(i+.5)*arc}deg">${icon?`<i aria-hidden="true">${icon}</i>`:''}<b>${esc(label.replace(/^[^\p{L}\p{N}+-]+/u,''))}</b></span>`;
   }).join('');
-  return `<section class="wheel-stage wheel-show ${shot?'shot':mystery?'mystery':fortune?'fortune':'doom'} ${outcome?'wheel-revealed':''} center">
+  return `<section class="wheel-stage wheel-show ${shot?'shot':mystery?'mystery':fortune?'fortune':'doom'} ${outcome?'wheel-revealed':''} ${doomDrinks?'doom-drinks':''} center">
     ${options.length?`<div class="wheel-machine"><div class="wheel-pointer" aria-hidden="true">▼</div><div class="wheel-disc" data-wheel-angle="${angle}" style="background:conic-gradient(${gradient});--wheel-angle:${outcome?angle:0}deg">${sectors}<div class="wheel-hub" aria-hidden="true">${shot?'✦':mystery?'?':fortune?'🍀':'💀'}</div></div></div>`:''}
     <div class="wheel-presentation"><h2>${esc(title)}</h2><div class="wheel-person">${avatar(player,'large')} <b>${esc(player?.name)}</b></div>
-    ${outcome?`${shot?`<div class="drink-reveal">${drinkPicture(outcome,attempt.images?.[attempt.index])}</div>`:''}<h3 class="wheel-outcome">${esc(outcome)}</h3>${attempt.transfers?`<div class="heist-transfers">${attempt.transfers.map(t=>`<span>${esc(nameOf(t.id))} −2 🍺 → ${t.balance}</span>`).join('')}</div>`:''}${wheelBudgetResult(player,attempt)}${shot?'<p class="shot-note">Vrijwillig · alcoholvrij kan ook</p>':''}`:attempt?'<p role="status">Het rad draait…</p>':''}</div>
+    ${outcome?`${resultImage?`<div class="drink-reveal">${drinkPicture(resultImage)}</div>`:''}<h3 class="wheel-outcome">${esc(outcome)}</h3>${attempt.transfers?`<div class="heist-transfers">${attempt.transfers.map(t=>`<span>${esc(nameOf(t.id))} −2 🍺 → ${t.balance}</span>`).join('')}</div>`:''}${wheelBudgetResult(player,attempt)}`:attempt?'<p role="status">Het rad draait…</p>':''}</div>
   </section>`;
 
 }

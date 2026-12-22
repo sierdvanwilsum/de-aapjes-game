@@ -23,9 +23,7 @@ START_SIPS = 3
 MEMORY_VIEW = 120
 MEMORY_ANSWER = 80
 INSTAGRAM_SECONDS = 25
-WHEEL_OPTIONS = ["👟 Adje Schoen", "🦌 Jägermeister", "⚡ STËLZ", "🖤 Salmari",
-                 "🍒 Kersenmix", "🍋 Zure citroenchallenge", "🥤 Alcoholvrije mysterymix",
-                 "-2 biedslokken", "🔄 Nog een keer draaien", "-1 biedslok"]
+WHEEL_OPTIONS = ["👟 Adje Schoen", "-3 biedslokken", "-2 biedslokken", "🔄 Nog een keer draaien"]
 
 SHOT_OPTIONS = (("Shotje voor de quizmaster", 10, "shot_host"),
                 ("Zelf aan het Shotjesrad draaien", 10, "shot_self"))
@@ -61,7 +59,7 @@ MYSTERY_OPTIONS = (
     ("Bankoverval", 15, "heist"), ("€20 cash · decoratieve jackpot", 0, "cash"),
     ("Verlies de helft van je biedslokken", 30, "half"),
     ("De Aapjes kiezen je Instagram-profielfoto voor 24 uur", 10, "photo"),
-    ("Adje Schoen · kies je schoen en gebruik een schoon drinkbakje, ook alcoholvrij", 10, "shoe"),
+    ("Adje Schoen", 10, "shoe"),
     (SHOT_OPTIONS[0][0], 15, "shot_host"), (SHOT_OPTIONS[1][0], 20, "shot_self"),
 )
 

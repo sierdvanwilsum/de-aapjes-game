@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from data import DRINKS, FORTUNE_OPTIONS, MYSTERY_OPTIONS
+from data import DRINKS, FORTUNE_OPTIONS, MYSTERY_OPTIONS, WHEEL_OPTIONS
 from engine import Game, now
 
 
@@ -205,6 +205,58 @@ class PracticalRounds(unittest.TestCase):
         with self.assertRaises(ValueError):
             game.host_action("drink_stock", update)
 
+    def test_doom_and_shot_share_drink_stock(self):
+        game = self.game
+        game.start_round("perfect20")
+        game.host_action("skip", {})
+        c = game.s["current"]
+        c["wheel"] = game._wheel([p["id"] for p in (self.a, self.b, self.c)], opened=True)
+
+        def spin(g, label):
+            current = g.s["current"]
+            wheel = current["wheel"]
+            entries = g._wheel_entries(wheel)
+            self.assertAlmostEqual(sum(entry[1] for entry in entries), 100)
+            self.assertEqual([entry[1] for entry in entries[-2:]], [10, 10])
+            index = next(i for i, entry in enumerate(entries) if entry[0] == label)
+            with patch("engine.random.choices", return_value=[index]):
+                g.host_action("wheel_spin", {"round_id": current["id"]})
+            return wheel["attempts"][-1]
+
+        payload = {"round_id": c["id"]}
+        view = game.public_state()["current"]["wheel"]
+        self.assertEqual([image for image in view["images"] if image], [d["image"] for d in DRINKS])
+        self.assertEqual(len(view["labels"]), 17)
+        attempt = spin(game, DRINKS[0]["name"])
+        self.assertEqual(attempt["images"][attempt["index"]], DRINKS[0]["image"])
+        game = Game(initial_state=game.s)
+        attempt = game.s["current"]["wheel"]["attempts"][-1]
+        with self.assertRaises(ValueError):
+            game.host_action("wheel_spin", payload)
+        attempt["reveal_at"] = now() - 1
+        game.tick()
+        game.host_action("wheel_next", {**payload, "attempt_id": attempt["id"]})
+
+        parent = spin(game, "Zelf aan het Shotjesrad draaien")
+        parent["reveal_at"] = now() - 4
+        game.tick()
+        with patch("engine.random.choices", return_value=[0]):
+            game.tick()
+        child = game.s["current"]["wheel"]["attempts"][-1]
+        self.assertEqual(child["labels"], [d["name"] for d in DRINKS[1:]])
+        self.assertEqual(child["drink_id"], DRINKS[1]["id"])
+        child["reveal_at"] = now() - 1
+        game.tick()
+        game.host_action("wheel_next", {**payload, "attempt_id": child["id"]})
+
+        view = game.public_state()["current"]["wheel"]
+        self.assertEqual(len(view["labels"]), 15)
+        self.assertEqual([image for image in view["images"] if image], [d["image"] for d in DRINKS[2:]])
+        spin(game, DRINKS[2]["name"])
+        self.assertEqual(game.s["drink_stock"], {
+            drink["id"]: {"remaining": 0, "selected": 1} for drink in DRINKS[:3]
+        })
+
     def test_drinks_catalog_migration_and_decorative_slots(self):
         self.assertEqual(sum(row[1] for row in MYSTERY_OPTIONS), 100)
         self.assertEqual(MYSTERY_OPTIONS[1][1], 0)
@@ -309,13 +361,13 @@ class PracticalRounds(unittest.TestCase):
         old_options = ["🦌 Jägermeister", "🃏 Vrijstelling", "🌶️ Mystery smaakchallenge"]
         game.s["schema_version"] = 10
         game.s["settings"]["wheel"] = old_options[:]
-        c["wheel"] = game._wheel([p["id"] for p in (self.a, self.b)], opened=True)
+        c["wheel"] = game._wheel([p["id"] for p in (self.a, self.b, self.c)], opened=True)
         game = Game(initial_state=game.s)
         c = game.s["current"]
-        self.assertEqual(c["wheel"]["options"], ["🦌 Jägermeister", "-2 biedslokken", "-1 biedslok"])
+        self.assertEqual(c["wheel"]["options"], WHEEL_OPTIONS)
         self.assertEqual(c["wheel"]["options"], game.s["settings"]["wheel"])
-        game.player(self.a["token"])["budget"] = 1
-        for slot, person, initial, remaining in ((1, self.a, 1, 0), (2, self.b, 3, 2)):
+        for slot, person, initial, remaining in ((1, self.a, 4, 1), (2, self.b, 3, 1), (1, self.c, 1, 0)):
+            game.player(person["token"])["budget"] = initial
             payload = {"round_id": c["id"]}
             with patch("engine.random.choices", return_value=[slot]):
                 game.host_action("wheel_spin", payload)
