@@ -146,7 +146,7 @@
 .wheel-show.shot{--trim:#fff1b1;background:radial-gradient(ellipse at 38% 50%,#184e58,transparent 72%)}
 .wheel-show.mystery .wheel-hub{background:#32133f}
 .drink-picture{width:clamp(24px,6dvh,75px);aspect-ratio:1;object-fit:contain}
-.tv-shell:has(.wheel-show.shot) {display:grid;align-content:center;padding-block:0}
+.tv-shell:has(.wheel-show.shot) {display:grid;align-content:center;padding-block:0;overflow:clip}
 .tv-shell:has(.wheel-show.shot) > .topbar {display:none}
 .wheel-show.shot:not(:has(.wheel-machine)){grid-template-columns:1fr}
 .wheel-show.shot .wheel-disc {
@@ -160,7 +160,7 @@
 }
 .wheel-show.shot .wheel-sector b {text-align:center;overflow-wrap:normal}
 .wheel-show.shot .wheel-sector > i {
-  position:absolute;right:9%;top:50%;
+  position:absolute;right:-2%;top:50%;
   display:grid;place-items:center;
   width:calc(var(--shot-size) * .17);height:calc(var(--shot-size) * .11);
   transform:translateY(-50%) rotate(90deg);
