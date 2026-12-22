@@ -63,8 +63,22 @@ MYSTERY_OPTIONS = (
     (SHOT_OPTIONS[0][0], 15, "shot_host"), (SHOT_OPTIONS[1][0], 20, "shot_self"),
 )
 
-SINGALONG_TEXT = ("Zing 'If I Tell You' van René Le Blanc. Blijf doorzingen wanneer de muziek tien seconden stilvalt. "
-                  "Zit je ernaast wanneer de muziek terugkomt? Dan draai je aan het Wheel of Doom.")
+SINGALONG_TEXT = "Zing 'If I Tell You' van René Le Blanc en blijf doorzingen wanneer de muziek stilvalt."
+MEMORY_ADDITIONS = (
+    "Paskie", "club nl", "pontje", "Scoop", "Sanne Blind", "Floortje", "Vijzelgracht",
+    "Anne Frank", "Tobacco", "DOB", "Vechtstede", "Roland Holst",
+)
+MEMORY_LAST = MEMORY_ADDITIONS[-1]
+
+
+def removed_memory_word(word):
+    return str(word).strip().casefold() == "nigger"
+
+
+def updated_memory_items(items):
+    additions = {word.casefold() for word in MEMORY_ADDITIONS}
+    return [word for word in items if not removed_memory_word(word) and word.strip().casefold() not in additions] + list(MEMORY_ADDITIONS)
+
 
 def schedule():
     return ["perfect20", "rebus", "auction", "higherlower", "geo", "auction",
@@ -101,7 +115,7 @@ CATALOG = {
     "rebus": [{"title": "De originele caption", "clue": "Los de beeldrebus op", "image": "/bronmateriaal/rebus/voetbalrebus.png", "caption_image": "/bronmateriaal/rebus/originele-instagram-caption.png", "answers": ["Bro net uit de bios #captain amarica #sival wat"]}],
     "higherlower": INSTAGRAM_ACCOUNTS,
     "reaction": [{"title": "Wacht op groen"}],
-    "memory": [{"title": "De Aapjes-geheugentest", "items": ["Lowlands", "Mallorca", "Scoop", "Woeste", "Melanie", "Skate Cafe", "Gay", "Stripper", "Portugal", "Gogetter", "Latjetrap", "DOB", "Meester Nick", "Meester Menno", "Nigger", "360 No Scope", "Poker", "Beverbende", "21 Diner"]}],
+    "memory": [{"title": "De Aapjes-geheugentest", "items": updated_memory_items(["Lowlands", "Mallorca", "Scoop", "Woeste", "Melanie", "Skate Cafe", "Gay", "Stripper", "Portugal", "Gogetter", "Latjetrap", "DOB", "Meester Nick", "Meester Menno", "360 No Scope", "Poker", "Beverbende", "21 Diner"])}],
     "closest": [
         {"title": "Nigtevecht naar Maastricht", "question": "Hoeveel kilometer is het hemelsbreed van Nigtevecht naar Maastricht?", "answer": 165, "unit": "kilometer", "source": "Spelantwoord opgegeven door de host"},
         {"title": "Elf Snapscores", "question": "Hoe hoog zijn alle elf Snapscores van De Aapjes bij elkaar opgeteld?", "answer": 2059976, "unit": "punten", "source": "Spelantwoord opgegeven door de host"},

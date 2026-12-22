@@ -392,6 +392,20 @@ class RulesTests(unittest.TestCase):
         self.assertIn(self.p1["id"], c["submissions"])
         self.assertNotIn("caption_image", self.game.public_state(self.p2["token"])["current"]["content"])
 
+    def test_memory_catalog_updates_existing_session_and_keeps_final_word_last(self):
+        old = self.game.s
+        old["schema_version"] = 15
+        old["catalog"]["memory"][0]["items"] = ["Scoop", "DOB", "Nigger", "Mallorca"]
+        game = Game(initial_state=old)
+        game.start_round("memory")
+        shown = game.s["current"]["content"]["items"]
+        self.assertEqual(shown[-1], "Roland Holst")
+        self.assertEqual(set(shown), {
+            "Mallorca", "Paskie", "club nl", "pontje", "Scoop", "Sanne Blind", "Floortje",
+            "Vijzelgracht", "Anne Frank", "Tobacco", "DOB", "Vechtstede", "Roland Holst",
+        })
+        self.assertEqual(len(shown), len(set(shown)))
+
     def test_memory_duplicates_count_once(self):
         c = self.active("memory")
         self.assertAlmostEqual(c["ends_at"] - c["started_at"], 200, delta=.01)
@@ -402,7 +416,7 @@ class RulesTests(unittest.TestCase):
         self.game.submit(self.p2["token"], c["id"], ["Poker"])
         detail = c["results"]["detail"][self.p1["id"]]
         self.assertEqual(detail["count"], 3)
-        self.assertEqual(detail["total"], 19)
+        self.assertEqual(detail["total"], 28)
         self.assertIn("Mallorca", detail["forgotten"])
         self.assertTrue(detail["responses"][1]["duplicate"])
 

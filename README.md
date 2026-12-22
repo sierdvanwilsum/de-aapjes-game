@@ -73,7 +73,7 @@ Bij Instagram Higher or Lower verschijnt de feedback bij de gezamenlijke onthull
 
 **Minority Game:** zes opeenvolgende rondes vormen één spel en leveren pas na de gezamenlijke einduitslag slokken op. De zes paren staan in [bronmateriaal/minority](bronmateriaal/minority/), met herkenbare bestandsnamen. Op tv en telefoon staan de afbeeldingen naast elkaar met een VS-teken; de telefoonkaarten zijn aanklikbaar. Je kunt beide afbeeldingen per ronde vervangen onder **Host → Content → Minority Game**.
 
-**Rad en audio:** open na een minigame **OPEN WHEEL OF DOOM** op het regiescherm. Draai afzonderlijk voor de twee laagst geëindigde spelers. Bewerk de vakken via **Host → Instellingen → Wheel of Doom**. Selecteer tijdens de uitslag van Auction 4 het lokale nummer via **Kies lokaal audiobestand**. Klik op **Start zangchallenge** en geef na afloop de beoordeling.
+**Raderen en laatste veiling:** na de minigame-uitslag draait het Wheel of Fortune automatisch voor de winnaar. Daarna draait het Wheel of Doom voor de twee laagst geëindigde spelers. Bij een uitkomst die een doelwit nodig heeft, kiest de host die speler. Na een Shotjesrad-uitkomst klikt de host op **Volgende**. De host regelt de muziek bij de René Le Blanc Challenge zelf en kiest daarna **Gehaald** of **Niet gehaald**. Gehaald opent de prijsuitreiking. Niet gehaald opent eerst het Wheel of Doom.
 
 ## Spelregels en scores
 
@@ -85,7 +85,7 @@ De server bewaart ook gewonnen/verloren minigames, aangeboden opdrachten, verdie
 
 ## Content en bulkimport
 
-In de hostomgeving kun je JPG, PNG, WebP en GIF uploaden (maximaal 5 MB per bestand), en voor GeoGuessr ook MP4 of WebM (maximaal 50 MB). Voor GeoGuessr klik je op de kaart om de juiste locatie vast te leggen. Memory Madness toont 19 woorden 20 seconden lang; daarna hebben spelers 60 seconden om antwoorden in te vullen, gescheiden door komma's of nieuwe regels. De uitslag toont goede en foute antwoorden en vergeten woorden. Bij Memory Madness kun je woorden en afbeeldingen met labels toevoegen. De GeoGuessr-catalogus gebruikt de zeven aangeleverde videokoppelingen; persoonlijke bestanden blijven op de laptop.
+In de hostomgeving kun je JPG, PNG, WebP en GIF uploaden (maximaal 5 MB per bestand), en voor GeoGuessr ook MP4 of WebM (maximaal 50 MB). Voor GeoGuessr klik je op de kaart om de juiste locatie vast te leggen. Memory Madness toont 28 woorden twee minuten lang. Daarna hebben spelers 80 seconden om antwoorden in te vullen, gescheiden door komma's of nieuwe regels. De uitslag toont goede en foute antwoorden en vergeten woorden. Bij Memory Madness kun je woorden en afbeeldingen met labels toevoegen. De GeoGuessr-catalogus gebruikt de zeven aangeleverde videokoppelingen; persoonlijke bestanden blijven op de laptop.
 
 Je kunt GeoGuessr-video's en -foto's ook rechtstreeks in [bronmateriaal/locaties](bronmateriaal/locaties/) zetten. Kies het bestand daarna in **Host → Content → GeoGuessr** via **Kies uit bronmateriaal/locaties** en bewaar de locatie. De map wordt zonder herstart opnieuw ingelezen. MP4, M4V en WebM worden aangeboden. De vijf aangeleverde MOV-bestanden hebben browsergeschikte M4V-kopieën gekregen; de originelen blijven in de map staan. Bestanden in deze map worden rechtstreeks geserveerd; gebruik voor een vlotte tv-weergave korte, gecomprimeerde video's.
 

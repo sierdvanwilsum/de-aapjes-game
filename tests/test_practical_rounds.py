@@ -162,7 +162,8 @@ class PracticalRounds(unittest.TestCase):
         c = game.s["current"]
         payload = {"round_id": c["id"]}
         self.assertEqual(len({d["image"] for d in DRINKS}), 11)
-        for pick in range(6):
+        drinks = DRINKS[3:]
+        for pick in range(3):
             wheel = c["wheel"] = game._wheel([self.a["id"]], fortune_first=pick % 2 == 0, opened=True)
             wheel["mystery"] = pick in (2, 5)
             with patch("engine.random.choices", return_value=[len(game._wheel_entries(wheel)) - 1]):
@@ -172,24 +173,24 @@ class PracticalRounds(unittest.TestCase):
                 game.tick()
                 game.tick()
             choice.assert_called_once()
-            self.assertEqual(choice.call_args.kwargs["weights"], [1] * (11 - pick))
+            self.assertEqual(choice.call_args.kwargs["weights"], [1] * (8 - pick))
             restored = Game(initial_state=game.s)
             child = restored.s["current"]["wheel"]["attempts"][-1]
-            self.assertEqual(child["images"], [d["image"] for d in DRINKS[pick:]])
-            self.assertEqual(child["labels"], [d["name"] for d in DRINKS[pick:]])
+            self.assertEqual(child["images"], [d["image"] for d in drinks[pick:]])
+            self.assertEqual(child["labels"], [d["name"] for d in drinks[pick:]])
             with self.assertRaises(ValueError):
                 restored.host_action("wheel_spin", payload)
             child["reveal_at"] = now() - 1
             restored.tick()
-            self.assertEqual(restored.public_state(self.a["token"])["current"]["my_wheel"]["drink_id"], DRINKS[pick]["id"])
+            self.assertEqual(restored.public_state(self.a["token"])["current"]["my_wheel"]["drink_id"], drinks[pick]["id"])
             self.assertNotIn("my_wheel", restored.public_state(self.b["token"])["current"])
             restored.host_action("wheel_next", {**payload, "attempt_id": child["id"]})
             game, c = restored, restored.s["current"]
 
         inventory = game.public_state(game.s["host_token"])["admin"]["drink_inventory"]
-        self.assertEqual([d["remaining"] for d in inventory], [0]*5 + [None]*6)
-        self.assertEqual([d["selected"] for d in inventory], [1]*6 + [0]*5)
-        update = {"id": DRINKS[0]["id"], "available": True, "selected": 1, "session_id": game.s["session_id"]}
+        self.assertEqual([d["remaining"] for d in inventory], [1]*3 + [0]*2 + [None]*6)
+        self.assertEqual([d["selected"] for d in inventory], [0]*3 + [1]*3 + [0]*5)
+        update = {"id": drinks[0]["id"], "available": True, "selected": 1, "session_id": game.s["session_id"]}
         game.host_action("drink_stock", update)
         revision = game.s["revision"]
         game.host_action("drink_stock", update)
@@ -207,6 +208,7 @@ class PracticalRounds(unittest.TestCase):
 
     def test_doom_and_shot_share_drink_stock(self):
         game = self.game
+        drinks = DRINKS[3:]
         game.start_round("perfect20")
         game.host_action("skip", {})
         c = game.s["current"]
@@ -225,10 +227,10 @@ class PracticalRounds(unittest.TestCase):
 
         payload = {"round_id": c["id"]}
         view = game.public_state()["current"]["wheel"]
-        self.assertEqual([image for image in view["images"] if image], [d["image"] for d in DRINKS])
-        self.assertEqual(len(view["labels"]), 17)
-        attempt = spin(game, DRINKS[0]["name"])
-        self.assertEqual(attempt["images"][attempt["index"]], DRINKS[0]["image"])
+        self.assertEqual([image for image in view["images"] if image], [d["image"] for d in drinks])
+        self.assertEqual(len(view["labels"]), 14)
+        attempt = spin(game, drinks[0]["name"])
+        self.assertEqual(attempt["images"][attempt["index"]], drinks[0]["image"])
         game = Game(initial_state=game.s)
         attempt = game.s["current"]["wheel"]["attempts"][-1]
         with self.assertRaises(ValueError):
@@ -243,18 +245,19 @@ class PracticalRounds(unittest.TestCase):
         with patch("engine.random.choices", return_value=[0]):
             game.tick()
         child = game.s["current"]["wheel"]["attempts"][-1]
-        self.assertEqual(child["labels"], [d["name"] for d in DRINKS[1:]])
-        self.assertEqual(child["drink_id"], DRINKS[1]["id"])
+        self.assertEqual(child["labels"], [d["name"] for d in drinks[1:]])
+        self.assertEqual(child["drink_id"], drinks[1]["id"])
         child["reveal_at"] = now() - 1
         game.tick()
         game.host_action("wheel_next", {**payload, "attempt_id": child["id"]})
 
         view = game.public_state()["current"]["wheel"]
-        self.assertEqual(len(view["labels"]), 15)
-        self.assertEqual([image for image in view["images"] if image], [d["image"] for d in DRINKS[2:]])
-        spin(game, DRINKS[2]["name"])
+        self.assertEqual(len(view["labels"]), 12)
+        self.assertEqual([image for image in view["images"] if image], [d["image"] for d in drinks[2:]])
+        spin(game, drinks[2]["name"])
         self.assertEqual(game.s["drink_stock"], {
-            drink["id"]: {"remaining": 0, "selected": 1} for drink in DRINKS[:3]
+            **{drink["id"]: {"remaining": 0, "selected": 1} for drink in drinks[:2]},
+            drinks[2]["id"]: {"remaining": None, "selected": 1},
         })
 
     def test_drinks_catalog_migration_and_decorative_slots(self):
@@ -395,22 +398,74 @@ class PracticalRounds(unittest.TestCase):
         self.assertTrue(self.a["joker"])
         self.assertNotIn(self.a["id"], c.get("exempt", []))
 
-    def test_singalong_failure_opens_doom_without_penalty(self):
+    def test_minigame_wheels_open_and_turn_in_order_automatically(self):
+        game = self.game
+        game.start_round("perfect20")
+        game.advance()
+        game.advance()
+        c = game.s["current"]
+        c["started_at"] = now() - 21
+        for person, seconds in zip((self.a, self.b, self.c), (20, 21, 22)):
+            game.submit(person["token"], c["id"], seconds)
+        wheel = c["wheel"]
+        self.assertEqual(wheel["players"], [self.a["id"], self.c["id"], self.b["id"]])
+        self.assertFalse(wheel["open"])
+        with self.assertRaisesRegex(ValueError, "radmoment"):
+            game.host_action("next", {})
+        for slot, person in enumerate((self.a, self.c, self.b)):
+            wheel["auto_at"] = now() - 1
+            index = 0 if slot else 6
+            with patch("engine.random.choices", return_value=[index]) as draw:
+                game.tick()
+                game.tick()
+            draw.assert_called_once()
+            attempt = wheel["attempts"][-1]
+            self.assertEqual((attempt["slot"], attempt["player"]), (slot, person["id"]))
+            attempt["reveal_at"] = now() - 8
+            game.tick()
+            if slot == 0:
+                game.tick()
+                self.assertEqual(wheel["index"], 0)
+                game.host_action("wheel_target", {"round_id": c["id"], "attempt_id": attempt["id"], "target": self.b["id"]})
+                attempt["targeted_at"] = now() - 8
+            game.tick()
+        self.assertTrue(wheel["done"])
+        self.assertFalse(wheel["open"])
+
+    def test_singalong_pass_opens_awards(self):
+        c = self._singalong_result()
+        self.game.host_action("singalong_result", {"round_id": c["id"], "verdict": "pass"})
+        self.assertEqual(self.game.s["awards_stage"], 0)
+        self.assertIsNone(c.get("wheel"))
+
+    def _singalong_result(self):
         self.game.s["counts"]["auction"] = 4
+        self.game.s["cursor"] = len(self.game.s["schedule"]) - 1
         self.game.start_round("auction")
         self.game.advance()
         self.game.advance()
         c = self.game.s["current"]
         for p, bid in zip((self.a, self.b, self.c), (0, 1, 2)):
             self.game.submit(p["token"], c["id"], bid)
+        return c
+
+    def test_singalong_failure_opens_doom_without_penalty(self):
+        c = self._singalong_result()
         payload = {"round_id": c["id"]}
-        self.game.host_action("singalong_start", payload)
-        c["singalong_started"] = now() - 21
         self.game.host_action("singalong_result", {**payload, "verdict": "fail"})
         self.assertEqual(self.game.player(self.a["token"])["budget"], 4)
         self.assertTrue(c["wheel"]["open"])
         self.assertEqual(c["wheel"]["players"], [self.a["id"]])
         self.assertFalse(c["wheel"]["fortune_first"])
+        self.assertEqual(self.game.s["awards_stage"], -1)
         self.assertTrue(any("René Le Blanc" in award["title"] for award in self.game.awards()))
         with self.assertRaises(ValueError):
             self.game.host_action("singalong_result", {**payload, "verdict": "fail"})
+        c["wheel"]["auto_at"] = now() - 1
+        with patch("engine.random.choices", return_value=[0]):
+            self.game.tick()
+        c["wheel"]["attempts"][-1]["reveal_at"] = now() - 8
+        self.game.tick()
+        self.game.tick()
+        self.assertTrue(c["wheel"]["done"])
+        self.assertEqual(self.game.s["awards_stage"], 0)
