@@ -146,6 +146,8 @@
 .wheel-show.shot{--trim:#fff1b1;background:radial-gradient(ellipse at 38% 50%,#184e58,transparent 72%)}
 .wheel-show.mystery .wheel-hub{background:#32133f}
 .drink-picture{width:clamp(24px,6dvh,75px);aspect-ratio:1;object-fit:contain}
+.tv-shell:has(.wheel-show.shot) {display:grid;align-content:center;padding-block:0}
+.tv-shell:has(.wheel-show.shot) > .topbar {display:none}
 .wheel-show.shot:not(:has(.wheel-machine)){grid-template-columns:1fr}
 .wheel-show.shot .wheel-disc {
   --shot-size:min(86dvh,calc(100dvh - 115px),64cqw);

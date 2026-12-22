@@ -1213,6 +1213,7 @@ class Game:
                         attempts = [item for item in wheel["attempts"] if item["player"] == me["id"] and item.get("revealed", False)]
                         if attempts:
                             c["my_wheel"] = attempts[-1]
+                            c["my_wheel_active"] = wheel["open"] and attempts[-1] is wheel["attempts"][-1]
                     else:
                         c["wheel"]["fortune_options"] = [option[0] for option in FORTUNE_OPTIONS]
                         if not c["wheel"]["done"]:
