@@ -73,7 +73,7 @@ Bij Instagram Higher or Lower verschijnt de feedback bij de gezamenlijke onthull
 
 **Minority Game:** zes opeenvolgende rondes vormen één spel en leveren pas na de gezamenlijke einduitslag slokken op. De zes paren staan in [bronmateriaal/minority](bronmateriaal/minority/), met herkenbare bestandsnamen. Op tv en telefoon staan de afbeeldingen naast elkaar met een VS-teken; de telefoonkaarten zijn aanklikbaar. Je kunt beide afbeeldingen per ronde vervangen onder **Host → Content → Minority Game**.
 
-**Rad en audio:** open na een minigame **OPEN WHEEL OF DOOM** op het regiescherm. Draai afzonderlijk voor de twee laagst geëindigde spelers. Bewerk de vakken via **Host → Instellingen → Wheel of Doom**. Zet op het regiescherm via **Kerstmuziek** het instrumentale fragment aan of kies een eigen lokaal audiobestand. Selecteer tijdens de uitslag van Auction 4 het lokale nummer via **Kies lokaal audiobestand**. Klik op **Start zangchallenge** en geef na afloop de beoordeling.
+**Rad en audio:** open na een minigame **OPEN WHEEL OF DOOM** op het regiescherm. Draai afzonderlijk voor de twee laagst geëindigde spelers. Bewerk de vakken via **Host → Instellingen → Wheel of Doom**. Selecteer tijdens de uitslag van Auction 4 het lokale nummer via **Kies lokaal audiobestand**. Klik op **Start zangchallenge** en geef na afloop de beoordeling.
 
 ## Spelregels en scores
 

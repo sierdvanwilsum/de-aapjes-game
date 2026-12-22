@@ -48,7 +48,7 @@
 .mystery-gift{position:relative;display:inline-grid;place-items:center;font-size:clamp(5rem,15vh,10rem);filter:drop-shadow(0 0 24px #e5b65785)}
 .mystery-gift b{position:absolute;font-size:.45em;color:#fff4af;text-shadow:0 2px 6px #402914}
 .mystery-bids{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 18px;font-size:.95rem}
-.rebus-result-details{margin:.5rem auto;max-width:1300px}.rebus-result-details summary,.music-controls summary{cursor:pointer;color:var(--gold);font-weight:800}
+.rebus-result-details{margin:.5rem auto;max-width:1300px}.rebus-result-details summary{cursor:pointer;color:var(--gold);font-weight:800}
 .rebus-result-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px;padding:8px;max-height:27vh;overflow:auto}
 .rebus-result-body img{max-width:100%;max-height:25vh;object-fit:contain}
 .wheel-stage{padding:10px;color:var(--cream)}
@@ -58,12 +58,10 @@
 .wheel-disc span{position:absolute;left:50%;top:50%;width:43%;transform-origin:0 50%;transform:translateY(-50%) rotate(calc(var(--label-angle) - 90deg));padding-left:12%;text-align:right;font-size:clamp(.65rem,1.3vw,1.05rem);font-weight:800;line-height:1.05}
 .wheel-spinning{animation:wheel-spin var(--wheel-duration) cubic-bezier(.15,.55,.16,1) both}
 @keyframes wheel-spin{from{transform:rotate(0)}to{transform:rotate(var(--wheel-angle))}}
-.music-controls label{display:block;font-size:.8rem;margin-top:8px}.music-controls input{width:100%}
 
 
 
 
-.music-controls{margin-top:8px}
 
 .joker-button{margin-top:12px;background:#f2ca65;color:#311c10;border:2px solid #fff0a2;box-shadow:0 0 22px #ebbc5570}
 .joker-announcement{margin:8px 0;padding:9px 14px;text-align:center;background:#63471b;color:#fff4bb;border-radius:12px;animation:finalSipAppear .4s both}

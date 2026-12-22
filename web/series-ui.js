@@ -405,7 +405,7 @@ function renderControl() {
     action='<button class="btn full" data-action="rebus_ranking">VOLGENDE · EINDKLASSEMENT →</button>';
   if(c?.phase==='results'&&c.content.singalong&&!c.results?.skipped&&!awards&&!c.wheel?.open)
     action=singalongControls(c)+(c.results?.singalong?action:'');
-  return `<div class="control-layout" data-room="${esc(state.room)}"><section id="control-stage" data-stage-key="${esc(c?.kind==='geo'&&c.phase==='preview'?c.id+':'+c.step_index+':'+(c.content.local_file||'')+':'+localGeoVersion:'')}" class="control-stage" aria-label="Live tv-presentatie">${renderTV()}</section><aside class="control-dock card"><div class="eyebrow">Live regie · kamer ${esc(state.room)}</div><h2 id="control-title" class="section-title">${awards?'De grote finale':c?`Spel ${c.number} · ${esc(state.kinds[c.kind])}`:'De kerstshow'}</h2><p id="control-status" class="muted">${c?.series_total>1?`${c.kind==='geo'?'Locatie':'Vraag'} ${c.step_index+1} van ${c.series_total} · `:''}${awards?'Prijsuitreiking':c?esc(phaseName(c.phase)):'Lobby'} · alle schermen verbonden</p><div id="control-actions" class="control-actions">${action}${auctionChoice}<p class="muted control-guide">${guide}</p></div>${backgroundControls()}${renderLocalGeoPanel()}<details id="control-extra" class="control-extra"><summary>Extra regie en instellingen</summary><div class="control-extra-buttons">${extra}</div><div class="control-links"><a class="btn secondary small" href="/?screen=host" target="_blank" rel="noopener">Bewerk inhoud en instellingen</a><a class="btn secondary small" href="/?screen=player&amp;room=${encodeURIComponent(state.room)}" target="_blank" rel="noopener">Open spelerpagina</a><a class="btn secondary small" href="/?screen=tv" target="_blank" rel="noopener">Tv zonder knoppen</a></div></details>${playerPanel}</aside></div>`;
+  return `<div class="control-layout" data-room="${esc(state.room)}"><section id="control-stage" data-stage-key="${esc(c?.kind==='geo'&&c.phase==='preview'?c.id+':'+c.step_index+':'+(c.content.local_file||'')+':'+localGeoVersion:'')}" class="control-stage" aria-label="Live tv-presentatie">${renderTV()}</section><aside class="control-dock card"><div class="eyebrow">Live regie · kamer ${esc(state.room)}</div><h2 id="control-title" class="section-title">${awards?'De grote finale':c?`Spel ${c.number} · ${esc(state.kinds[c.kind])}`:'De kerstshow'}</h2><p id="control-status" class="muted">${c?.series_total>1?`${c.kind==='geo'?'Locatie':'Vraag'} ${c.step_index+1} van ${c.series_total} · `:''}${awards?'Prijsuitreiking':c?esc(phaseName(c.phase)):'Lobby'} · alle schermen verbonden</p><div id="control-actions" class="control-actions">${action}${auctionChoice}<p class="muted control-guide">${guide}</p></div>${renderLocalGeoPanel()}<details id="control-extra" class="control-extra"><summary>Extra regie en instellingen</summary><div class="control-extra-buttons">${extra}</div><div class="control-links"><a class="btn secondary small" href="/?screen=host" target="_blank" rel="noopener">Bewerk inhoud en instellingen</a><a class="btn secondary small" href="/?screen=player&amp;room=${encodeURIComponent(state.room)}" target="_blank" rel="noopener">Open spelerpagina</a><a class="btn secondary small" href="/?screen=tv" target="_blank" rel="noopener">Tv zonder knoppen</a></div></details>${playerPanel}</aside></div>`;
 }
 const previousHost = window.renderHost;
 window.renderHost = function() {
@@ -828,19 +828,7 @@ function wheelStage(c) {
 
 }
 
-let backgroundAudio=null, backgroundWanted=false, backgroundVolume=.13, singalongAudio=null, singalongFile='', challengePlaying=false, challengeReady=false, challengeTimers=[];
-function backgroundControls() {
-  return `<details class="music-controls"><summary>🎄 Kerstmuziek</summary><button class="btn secondary small" data-action="toggle-background">${backgroundWanted?'Zet muziek uit':'Zet muziek aan'}</button> <button class="btn secondary small" data-action="choose-background">Kies audiobestand</button><label>Volume <input type="range" min="0" max="1" step=".01" value="${backgroundVolume}" data-background-volume></label></details>`;
-}
-function refreshBackground() {
-  if(!backgroundAudio)return;
-  const video=document.querySelector('[data-geo-video]');
-  const geoPlaying=video&&!video.paused&&!video.ended;
-  const wheel=state?.current?.wheel?.open && wheelAttempt(state.current);
-  const wheelPlaying=wheel&&wheel.reveal_at>Date.now()/1000+serverOffset;
-  if(backgroundWanted&&!challengePlaying&&!geoPlaying&&!wheelPlaying&&state?.awards_stage<0)backgroundAudio.play().catch(()=>{});
-  else backgroundAudio.pause();
-}
+let singalongAudio=null, singalongFile='', challengePlaying=false, challengeReady=false, challengeTimers=[];
 function audioPicker(onPick) {
   const input=document.createElement('input');
   input.type='file';
@@ -862,7 +850,6 @@ function stopSingalong() {
   challengeTimers=[];
   if(singalongAudio){singalongAudio.pause();singalongAudio.muted=false;}
   challengePlaying=false;
-  refreshBackground();
 }
 async function playSingalong(c) {
   const audio=singalongAudio;
@@ -872,7 +859,6 @@ async function playSingalong(c) {
   challengePlaying=true;
   audio.currentTime=0;
   audio.muted=false;
-  refreshBackground();
   try{
     await audio.play();
     if(!await host('singalong_start',{round_id:c.id}))throw Error('Challenge kon niet starten.');
@@ -899,25 +885,7 @@ if(screen==='control'){
     const button=event.target.closest('button[data-action]');
     if(!button)return;
     const action=button.dataset.action, c=state?.current;
-    if(action==='toggle-background'){
-      backgroundAudio ||= new Audio('/christmas-loop.wav');
-      backgroundAudio.loop=true;
-      backgroundAudio.volume=backgroundVolume;
-      backgroundWanted=!backgroundWanted;
-      button.textContent=backgroundWanted?'Zet muziek uit':'Zet muziek aan';
-      refreshBackground();
-    }else if(action==='choose-background'){
-      audioPicker(file=>{
-        backgroundAudio=setLocalAudio(backgroundAudio,file);
-        backgroundAudio.loop=true;
-        backgroundAudio.volume=backgroundVolume;
-        backgroundWanted=true;
-        button.textContent='Wijzig audiobestand';
-        const toggle=$('[data-action="toggle-background"]');
-        if(toggle)toggle.textContent='Zet muziek uit';
-        refreshBackground();
-      });
-    }else if(action==='choose-singalong'){
+    if(action==='choose-singalong'){
       audioPicker(file=>{singalongAudio=setLocalAudio(singalongAudio,file);singalongFile=file.name;render();});
     }else if(action==='play-singalong'){
       await playSingalong(c);
@@ -927,16 +895,10 @@ if(screen==='control'){
       }
     }else if(['wheel_open','wheel_spin','wheel_next','wheel_target','rebus_ranking'].includes(action)){
       button.disabled=true;
-      if(action==='wheel_spin'){playTone(360,.3);if(backgroundAudio)backgroundAudio.pause();}
+      if(action==='wheel_spin')playTone(360,.3);
       if(!await host(action,{round_id:c.id,target:button.dataset.target,attempt_id:wheelAttempt(c)?.id}))button.disabled=false;
     }
   });
-  document.addEventListener('input',event=>{
-    if(!event.target.matches('[data-background-volume]'))return;
-    backgroundVolume=Number(event.target.value);
-    if(backgroundAudio)backgroundAudio.volume=backgroundVolume;
-  });
-  setInterval(refreshBackground,300);
 }
 
 if(screen==='control'||screen==='tv'){
