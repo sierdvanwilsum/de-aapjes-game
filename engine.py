@@ -361,8 +361,10 @@ def validate_content(kind, item):
         if "images" in item and (not isinstance(item["images"], list) or len(item["images"]) != 2):
             raise ValueError("Voeg twee afbeeldingen toe")
     elif kind == "geo":
-        if not item.get("image") and not item.get("video") and not item.get("local_file"):
+        if not any(item.get(field) for field in ("image", "video", "tv_video", "local_file")):
             raise ValueError("Voeg een foto, video of lokale bestandsnaam van de locatie toe")
+        if "tv_video" in item and not isinstance(item["tv_video"], str):
+            raise ValueError("Ongeldige tv-video")
         lat, lng = float(item.get("lat", 999)), float(item.get("lng", 999))
         if not -90 <= lat <= 90 or not -180 <= lng <= 180:
             raise ValueError("Zet de juiste pin op de kaart")
@@ -1361,6 +1363,7 @@ class Game:
                     if c["kind"] == "geo" and me:
                         c["content"].pop("image", None)
                         c["content"].pop("video", None)
+                        c["content"].pop("tv_video", None)
                         c["content"].pop("local_file", None)
                     if c["kind"] == "higherlower":
                         if not c.get("my_feedback", {}).get("reveal"):

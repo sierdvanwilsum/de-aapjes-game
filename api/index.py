@@ -135,7 +135,7 @@ def _public_game_media_paths(game):
             paths.update(attempt.get("images", []))
     if current.get("phase") in ("preview", "active", "subresults", "results"):
         content = current.get("content") or {}
-        paths.update(content.get(field) for field in ("image", "video"))
+        paths.update(content.get(field) for field in ("image", "video", "tv_video"))
         paths.update(content.get("images") or [])
         for account in (content.get("first"), content.get("second")):
             if isinstance(account, dict):

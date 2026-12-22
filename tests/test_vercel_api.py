@@ -73,5 +73,14 @@ class StatelessApiTests(unittest.TestCase):
         self.assertIn("/uploads/antwoord.png", api._public_game_media_paths(game))
 
 
+    def test_compact_geo_media_becomes_public_during_preview(self):
+        game = api.Game(initial_state=default_state())
+        game.s["current"] = {"kind": "geo", "phase": "intro",
+                             "content": {"tv_video": "/uploads/geo-tv.mp4"}}
+        self.assertNotIn("/uploads/geo-tv.mp4", api._public_game_media_paths(game))
+        game.s["current"]["phase"] = "preview"
+        self.assertIn("/uploads/geo-tv.mp4", api._public_game_media_paths(game))
+
+
 if __name__ == "__main__":
     unittest.main()

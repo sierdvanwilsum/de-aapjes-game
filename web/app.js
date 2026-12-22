@@ -136,7 +136,61 @@ function updateLive(){if(!state)return;const c=state.current;if(!c)return;docume
 }
 setInterval(updateLive,50);
 function clearMap(){mapResizeObserver?.disconnect();mapResizeObserver=null;if(mapInstance){try{mapInstance.remove();}catch{}mapInstance=null;}}
-function render(){let html;if(screen==='host')html=renderHost();else if(screen==='tv')html=renderTV();else if(screen==='control')html=renderControl();else html=renderPlayer();if(screen==='control'&&state?.host&&$('.control-layout')?.dataset.room===state.room&&html.includes('id="control-stage"')){const next=document.createElement('div');next.innerHTML=html;const oldStage=$('#control-stage'),newStage=next.querySelector('#control-stage');const keepVideo=oldStage.dataset.stageKey&&oldStage.dataset.stageKey===newStage.dataset.stageKey&&oldStage.querySelector('[data-local-geo]');if(!keepVideo){clearMap();oldStage.innerHTML=newStage.innerHTML;oldStage.dataset.stageKey=newStage.dataset.stageKey;}$('#control-title').innerHTML=next.querySelector('#control-title').innerHTML;$('#control-status').innerHTML=next.querySelector('#control-status').innerHTML;$('#control-actions').innerHTML=next.querySelector('#control-actions').innerHTML;const geo=$('#local-geo-panel'),nextGeo=next.querySelector('#local-geo-panel');if(geo&&nextGeo&&geo.dataset.catalogKey!==nextGeo.dataset.catalogKey){const wasOpen=geo.open;geo.replaceWith(nextGeo);nextGeo.open=wasOpen;}const extra=$('#control-extra'),wasOpen=extra.open;extra.innerHTML=next.querySelector('#control-extra').innerHTML;extra.open=wasOpen;}else{clearMap();$('#app').innerHTML=shell(html);}document.querySelectorAll('#app [src],#control-extra [src]').forEach(element=>{const src=element.getAttribute('src');if(src&&(src.startsWith('/bronmateriaal/')||src.startsWith('/uploads/'))){const url=new URL(src,location.origin);url.searchParams.set('token',token);element.src=url.pathname+url.search;}});if($('#geo-map')&&!mapInstance)setTimeout(initMap,0);if(typeof animateSipRewards==='function')animateSipRewards();updateLive();}
+function authorizedMediaSrc(src){
+  if(!src||!token||(!src.startsWith('/bronmateriaal/')&&!src.startsWith('/uploads/')))return src;
+  const url=new URL(src,location.origin);
+  url.searchParams.set('token',token);
+  return url.pathname+url.search;
+}
+
+function render(){
+  const preview=$('.geo-tv-preview');
+  const previewKey=typeof geoPreviewKey==='function'?geoPreviewKey(state?.current):'';
+  const keepPreview=Boolean(previewKey&&preview?.dataset.previewKey===previewKey&&state.awards_stage<0);
+  if(screen==='tv'&&keepPreview){
+    const roster=$('.beer-board');
+    if(roster){
+      const nextRoster=tvRoster();
+      if(roster.outerHTML!==nextRoster)roster.outerHTML=nextRoster;
+    }
+    return;
+  }
+  let html;
+  if(screen==='host')html=renderHost();
+  else if(screen==='tv')html=renderTV();
+  else if(screen==='control')html=renderControl();
+  else html=renderPlayer();
+  if(screen==='control'&&state?.host&&$('.control-layout')?.dataset.room===state.room&&html.includes('id="control-stage"')){
+    const next=document.createElement('template');
+    next.innerHTML=html;
+    const updated=next.content;
+    if(!keepPreview){
+      clearMap();
+      $('#control-stage').innerHTML=updated.querySelector('#control-stage').innerHTML;
+    }
+    for(const id of ['control-title','control-status','control-actions']){
+      const node=$('#'+id), replacement=updated.querySelector('#'+id).innerHTML;
+      if(node.innerHTML!==replacement)node.innerHTML=replacement;
+    }
+    const geo=$('#local-geo-panel'),nextGeo=updated.querySelector('#local-geo-panel');
+    if(geo&&nextGeo&&geo.dataset.catalogKey!==nextGeo.dataset.catalogKey){
+      nextGeo.open=geo.open;
+      geo.replaceWith(nextGeo);
+    }
+    const extra=$('#control-extra'),extraContent=updated.querySelector('#control-extra').innerHTML;
+    if(extra.innerHTML!==extraContent)extra.innerHTML=extraContent;
+  }else{
+    clearMap();
+    $('#app').innerHTML=shell(html);
+  }
+  document.querySelectorAll('#app [src],#control-extra [src]').forEach(element=>{
+    const src=element.getAttribute('src'),authorized=authorizedMediaSrc(src);
+    if(authorized!==src)element.src=authorized;
+  });
+  if($('#geo-map')&&!mapInstance)setTimeout(initMap,0);
+  if(typeof animateSipRewards==='function')animateSipRewards();
+  updateLive();
+}
 function renderJoin(){const room=state?.room||params.get('room')||'';return `<section class="hero"><div class="eyebrow">Het kerstdiner wordt legendarisch</div><h1>DE <em>AAPJES</em></h1><div class="monkeys">🙈 🙊 🐒 🐵</div><p>Een avond vol spellen. Eén kersttafel. Wie wordt de Opperaap?</p></section><section class="card join-panel"><h2 class="section-title">Doe mee met de kamer</h2><form id="join-form"><div class="field"><label class="label">Roomcode</label><input name="room" required maxlength="5" value="${esc(room)}" autocomplete="off" style="text-transform:uppercase;letter-spacing:.17em;font-weight:900"></div><div class="field"><label class="label">Jouw naam</label><input name="name" required maxlength="30" placeholder="Hoe heet deze aap?" autocomplete="name"></div><button class="btn full" type="submit">Ik doe mee 🎄</button></form><p class="muted center">Speel met 2–10 personen. Je plek blijft bewaard na verversen.</p></section>`;}
 function renderPlayer(){if(!state?.me)return renderJoin();const me=playerOf(state.me),c=state.current;if(state.awards_stage<0&&c?.my_wheel_active&&c.my_wheel?.kind==='shot')return personalWheel(c.my_wheel);let body;if(state.awards_stage>=0)body=renderAwards();else if(!c)body=renderPlayerLobby();else if(['intro','auction_rules'].includes(c.phase))body=renderIntro(c);else if(c.phase==='preview')body=renderGeoPreview(c,false);else if(c.phase==='countdown')body=renderCountdown(c);else if(c.phase==='tie_reveal')body=renderTieReveal(c);else if(c.phase==='tie_prepare')body=renderTiePrepare(c);else if(c.phase==='reveal_pending')body=renderRebusReady(c,false);else if(c.phase==='active'||c.phase==='tie_duel')body=renderActive(c,me);else if(c.phase==='paused')body=`<div class="card center"><div class="game-emoji">⏸️</div><h2 class="section-title">Even pauze</h2><p>De host gaat zo verder.</p></div>`;else body=renderResults(c,false);return `<div class="meta-row"><span class="pill">${esc(me.name)}${me.joker?' 🃏':''}</span><span class="pill">${me.budget} 🍺 beschikbaar</span></div>${c&&['results','subresults'].includes(c.phase)&&typeof personalOutcome==='function'?personalOutcome(c,me):''}${c?.my_wheel&&c.my_wheel.kind!=='shot'?personalWheel(c.my_wheel):''}${body}`;}
 function renderPlayerLobby(){const me=playerOf(state.me);return `<section class="hero"><div class="eyebrow">Je bent erbij, ${esc(me.name)}</div><h1>De <em>kersttafel</em> wacht</h1><p>Leg je telefoon neer tot de host de volgende ronde start.</p></section><div class="card"><h2 class="section-title">Aan tafel <span class="gold">${state.players.length}/10</span></h2><div class="lobby-people">${state.players.map(p=>`<div class="player-bubble">${avatar(p)}<b>${esc(p.name)}</b></div>`).join('')}</div></div><div class="ornament"></div>${renderScoreboard(false)}`;}

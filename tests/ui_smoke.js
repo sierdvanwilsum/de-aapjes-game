@@ -81,7 +81,14 @@ assert(auctionTieResult.includes('DE BEPALERS')&&auctionTieResult.includes('Jull
 const localRound={id:'local-geo',kind:'geo',number:1,content:{...sample.catalog.geo[0],local_file:'Videos geoguesser /locatie.mp4'},phase:'preview',step_index:0,series_total:7};
 controlGeo.setState(mkState(localRound));
 assert(controlGeo.renderControl().includes('Selecteer lokale mediamap'),'Host mist lokale mapselectie');
-assert(controlGeo.renderGeoPreview(localRound,true).includes('Lokaal bestand ontbreekt'),'Ontbrekend lokaal bestand wordt niet gemeld');
+assert(controlGeo.renderGeoPreview(localRound,true).includes(localRound.content.video),'Regie mist online terugval bij ontbrekende lokale map');
+const onlyLocal={...localRound,content:{...localRound.content,video:'',image:''}};
+assert(controlGeo.renderGeoPreview(onlyLocal,true).includes('Lokaal bestand ontbreekt'),'Melding voor ontbrekend lokaal bestand zonder online versie ontbreekt');
+const compactRound={...localRound,content:{...localRound.content,tv_video:'/uploads/tv-test.mp4'}};
+assert(controlGeo.renderGeoPreview(compactRound,true).includes('/uploads/tv-test.mp4'),'Compacte tv-video heeft geen voorrang bij online afspelen');
+controlGeo.setLocalFiles([['locatie.mp4','blob:compact']]);
+assert(controlGeo.findLocalGeo('Videos geoguesser /locatie.MOV')?.key==='locatie.mp4','Compacte MP4 moet een bestaande MOV-koppeling herkennen');
+controlGeo.setLocalFiles([]);
 let finishButton=controlGeo.renderControl().match(/<button[^>]*>Ronde afronden<\/button>/)?.[0];
 assert(finishButton?.includes('disabled'),'Ronde afronden mag tijdens videovoorvertoning niet de gokfase starten');
 localRound.phase='active';

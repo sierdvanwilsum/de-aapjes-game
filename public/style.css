@@ -219,3 +219,5 @@
 .heist-transfers{display:flex;flex-wrap:wrap;justify-content:center;gap:.45em}
 .heist-transfers span{animation:wheel-haul 1.4s ease-out both;background:#402343;padding:.25em .6em;border-radius:1em}
 @keyframes wheel-haul{from{transform:translateX(-22px);opacity:0}to{transform:none;opacity:1}}
+
+body:has(.geo-preview-video) > .snow {display:none}

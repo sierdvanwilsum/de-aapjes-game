@@ -7,7 +7,10 @@ function findLocalGeo(name) {
   if(!name)return null;
   if(localGeoFiles.has(name))return {key:name,entry:localGeoFiles.get(name)};
   const basename=name.replace(/\\/g,'/').split('/').pop().toLocaleLowerCase();
-  const matches=[...localGeoFiles].filter(([path])=>path.replace(/\\/g,'/').split('/').pop().toLocaleLowerCase()===basename);
+  const entries=[...localGeoFiles];
+  const matchesName=target=>entries.filter(([path])=>path.replace(/\\/g,'/').split('/').pop().toLocaleLowerCase()===target);
+  let matches=matchesName(basename);
+  if(!matches.length&&/\.(mov|m4v)$/.test(basename))matches=matchesName(basename.replace(/\.(mov|m4v)$/,'.mp4'));
   return matches.length===1?{key:matches[0][0],entry:matches[0][1]}:null;
 }
 function renderLocalGeoPanel() {
@@ -59,7 +62,8 @@ async function validateLocalGeoBeforeHost(action,payload) {
   if(!geoStart&&!geoContinue)return true;
   const catalog=state.admin?.catalog?.geo||[];
   if(!catalog.some(item=>item.enabled!==false&&item.local_file))return true;
-  const items=catalog.filter(item=>item.enabled!==false&&!item.needs_pin&&!item.needs_match).slice(0,state.admin?.settings?.series_rounds?.geo||8);
+  const items=catalog.filter(item=>item.enabled!==false&&!item.needs_pin&&!item.needs_match)
+    .slice(0,state.admin?.settings?.series_rounds?.geo||8).filter(item=>!item.tv_video&&!item.video&&!item.image);
   const errors=await checkLocalGeoFiles(items);
   if(errors.length){notify('Lokale GeoGuessr-media ontbreekt of werkt niet. Open het mappaneel.');alert(errors.join('\n'));return false;}
   return true;
@@ -92,7 +96,7 @@ fieldDefs.higherlower = [
   ['photo','Uitgesneden profielfoto','image'],['source_image','Origineel screenshot (alleen host)','source']
 ];
 fieldDefs.geo = [
-  ['title','Titel'],['hint','Hint'],['image','Locatiefoto','image'],['video','Locatievideo','video'],
+  ['title','Titel'],['hint','Hint'],['image','Locatiefoto','image'],['video','Locatievideo','video'],['tv_video','Compacte tv-video','video'],
   ['location','Locatienaam'],['lat','Breedtegraad','number'],['lng','Lengtegraad','number']
 ];
 for(const kind of Object.keys(fieldDefs)) fieldDefs[kind].push(
@@ -201,25 +205,33 @@ function accountCard(account, visible) {
 window.renderVersus = function(content, reveal) {
   return `<div class="versus">${accountCard(content.first,true)}<div class="versus-mid">VS</div>${accountCard(content.second,reveal)}</div>`;
 };
+function geoPreviewKey(c) {
+  if(c?.kind!=='geo'||c.phase!=='preview')return '';
+  const {tv_video,video,image,audio,local_file}=c.content;
+  return JSON.stringify([state.room,c.id,c.step_index,tv_video,video,image,audio,local_file,screen==='control'?localGeoVersion:0]);
+}
+
 function geoMedia(content, mode='play') {
   const local=screen==='control' && content.local_file ? findLocalGeo(content.local_file)?.entry : null;
-  if(screen==='control' && content.local_file) {
-    if(!local) return '<div class="note">Lokaal bestand ontbreekt. Selecteer dezelfde mediamap opnieuw.</div>';
-    if(geoFileType(content.local_file)==='video') return `<video class="game-photo game-video geo-preview-video" data-geo-video data-local-geo="${esc(content.local_file)}" src="${esc(local.url)}" preload="metadata" playsinline controls aria-label="Lokale locatievideo"></video>`;
+  if(local) {
+    if(geoFileType(content.local_file)==='video') return `<video class="game-photo game-video geo-preview-video" data-geo-video data-local-geo="${esc(content.local_file)}" src="${esc(local.url)}" preload="auto" playsinline controls aria-label="Lokale locatievideo"></video>`;
     return `<img class="game-photo" data-local-geo="${esc(content.local_file)}" src="${esc(local.url)}" alt="Lokale locatiefoto">`;
   }
+  const video=content.tv_video||content.video;
+  if(screen==='control'&&content.local_file&&!video&&!content.image)
+    return '<div class="note">Lokaal bestand ontbreekt. Selecteer dezelfde mediamap opnieuw.</div>';
   const videoName=(content.video||'').match(/^\/bronmateriaal\/locaties\/([^/?]+)\.(?:mp4|m4v)(?:\?.*)?$/i);
-  const audioUrl=content.audio||(videoName?`/bronmateriaal/locaties/audio/${videoName[1]}.m4a`:null);
-  if(content.video) return mode==='preview'
-    ? `<video class="game-photo game-video geo-preview-video" data-geo-video src="${esc(content.video)}" ${content.image?`poster="${esc(content.image)}"`:''} preload="metadata" muted playsinline aria-label="Locatievideo voor iedereen op de tv"></video>${audioUrl?`<audio data-geo-audio src="${esc(audioUrl)}" preload="metadata"></audio>`:''}`
-    : `<video class="game-photo game-video" src="${esc(content.video)}" muted playsinline aria-label="Locatievideo"></video>`;
+  const audioUrl=content.tv_video?null:content.audio||(videoName?`/bronmateriaal/locaties/audio/${videoName[1]}.m4a`:null);
+  if(video) return mode==='preview'
+    ? `<video class="game-photo game-video geo-preview-video" data-geo-video src="${esc(authorizedMediaSrc(video))}" ${content.image?`poster="${esc(authorizedMediaSrc(content.image))}"`:''} preload="auto" muted playsinline aria-label="Locatievideo voor iedereen op de tv"></video>${audioUrl?`<audio data-geo-audio src="${esc(authorizedMediaSrc(audioUrl))}" preload="auto"></audio>`:''}`
+    : `<video class="game-photo game-video" src="${esc(authorizedMediaSrc(video))}" muted playsinline aria-label="Locatievideo"></video>`;
   if(content.image) return `<img class="game-photo" src="${esc(content.image)}" alt="Mysterieus locatiebeeld">`;
   return `<div class="photo-placeholder">📍🌍</div>`;
 }
 function renderGeoPreview(c, tv) {
   if(!tv) return `${roundHead(c)}<section class="card wine center geo-phone-preview"><div class="game-emoji">📺</div><h2 class="section-title">Kijk naar het tv-scherm</h2><p>Bekijk de locatie eerst samen. De kaart opent pas wanneer de host de gokfase start.</p><p class="muted">De timer loopt nog niet.</p></section>`;
   const localVideo=screen==='control' && geoFileType(c.content.local_file)==='video' && Boolean(findLocalGeo(c.content.local_file));
-  return `${roundHead(c)}<section class="card wine center geo-tv-preview"><div class="eyebrow">Eerst samen kijken · locatie ${c.step_index+1} van ${c.series_total}</div><h2 class="section-title">Waar zijn de Aapjes?</h2>${geoMedia(c.content,'preview')}${c.content.video||localVideo?'<div class="geo-media-controls"><button class="btn geo-sound-button" data-action="play-geo-video">▶ Speel met geluid</button><button class="btn secondary" data-action="pause-geo-video">⏸ Pauze</button><button class="btn secondary" data-action="restart-geo-video">↻ Opnieuw</button><label class="geo-volume">🔊 Volume <input id="geo-volume" type="range" min="0" max="100" value="100" aria-label="Videogeluid"></label><span id="geo-playback-status" role="status">Geluid staat klaar</span></div>':''}<p class="muted">Bekijk samen de video. Daarna start de host de gokfase op de telefoons; de timer loopt nu nog niet.</p></section>`;
+  return `${roundHead(c)}<section class="card wine center geo-tv-preview" data-preview-key="${esc(geoPreviewKey(c))}"><div class="eyebrow">Eerst samen kijken · locatie ${c.step_index+1} van ${c.series_total}</div><h2 class="section-title">Waar zijn de Aapjes?</h2>${geoMedia(c.content,'preview')}${c.content.tv_video||c.content.video||localVideo?'<div class="geo-media-controls"><button class="btn geo-sound-button" data-action="play-geo-video">▶ Speel met geluid</button><button class="btn secondary" data-action="pause-geo-video">⏸ Pauze</button><button class="btn secondary" data-action="restart-geo-video">↻ Opnieuw</button><label class="geo-volume">🔊 Volume <input id="geo-volume" type="range" min="0" max="100" value="100" aria-label="Videogeluid"></label><span id="geo-playback-status" role="status">Geluid staat klaar</span></div>':''}<p class="muted">Bekijk samen de video. Daarna start de host de gokfase op de telefoons; de timer loopt nu nog niet.</p></section>`;
 }
 function liveMeta(c, showCount=true) {
   return `<div class="meta-row"><span class="timer" data-timer>${remaining(c)}s</span>${showCount?`<span class="pill" data-live-count>${c.submitted_count}/${c.total_count} klaar</span>`:''}</div>`;
@@ -384,7 +396,7 @@ function renderControl() {
   else if(c.phase==='tie_reveal') {action='<button class="btn full" data-host="advance">Toon uitleg beslissingsduel →</button>';guide=c.content.mystery?'De hoogste bieders spelen het duel.':'De laagste bieders spelen het duel.';}
   else if(c.phase==='tie_prepare') {action=`<button class="btn full" data-host="start_duel" ${Date.now()/1000+serverOffset<c.prepare_until?'disabled':''}>Start beslissingsduel →</button>`;guide='Alle biedingen zijn zichtbaar. Spelers krijgen minimaal acht seconden voorbereiding.';}
   else if(c.phase==='paused') action='<button class="btn full" data-host="resume">Hervat spel →</button>';
-  else if(c.kind==='geo'&&c.phase==='preview') {action='<button class="btn full" data-host="advance">Start gokfase op telefoons →</button>';guide=c.content.video?'Speel eerst de video met geluid af. De timer begint pas na jouw klik.':'Bekijk eerst de foto samen. De timer begint pas na jouw klik.';}
+  else if(c.kind==='geo'&&c.phase==='preview') {action='<button class="btn full" data-host="advance">Start gokfase op telefoons →</button>';guide=c.content.tv_video||c.content.video||geoFileType(c.content.local_file)==='video'?'Speel eerst de video met geluid af. De timer begint pas na jouw klik.':'Bekijk eerst de foto samen. De timer begint pas na jouw klik.';}
   else if(c.phase==='auction_rules') action='<button class="btn full" data-host="advance">TOON OPDRACHT →</button>';
   else if(c.phase==='intro'&&c.kind==='auction') action='<button class="btn full" data-host="advance">START BIEDINGEN →</button>';
   else if(c.phase==='intro') action='<button class="btn full" data-host="advance">START SPEL →</button>';
@@ -404,7 +416,7 @@ function renderControl() {
     action='<button class="btn full" data-action="rebus_ranking">VOLGENDE · EINDKLASSEMENT →</button>';
   if(c?.phase==='results'&&c.content.singalong&&!c.results?.skipped&&!awards&&!c.wheel?.open)
     action=singalongControls(c)+(c.results?.singalong?action:'');
-  return `<div class="control-layout" data-room="${esc(state.room)}"><section id="control-stage" data-stage-key="${esc(c?.kind==='geo'&&c.phase==='preview'?c.id+':'+c.step_index+':'+(c.content.local_file||'')+':'+localGeoVersion:'')}" class="control-stage" aria-label="Live tv-presentatie">${renderTV()}</section><aside class="control-dock card"><div class="eyebrow">Live regie · kamer ${esc(state.room)}</div><h2 id="control-title" class="section-title">${awards?'De grote finale':c?`Spel ${c.number} · ${esc(state.kinds[c.kind])}`:'De kerstshow'}</h2><p id="control-status" class="muted">${c?.series_total>1?`${c.kind==='geo'?'Locatie':'Vraag'} ${c.step_index+1} van ${c.series_total} · `:''}${awards?'Prijsuitreiking':c?esc(phaseName(c.phase)):'Lobby'} · alle schermen verbonden</p><div id="control-actions" class="control-actions">${action}${auctionChoice}<p class="muted control-guide">${guide}</p></div>${renderLocalGeoPanel()}<details id="control-extra" class="control-extra"><summary>Extra regie en instellingen</summary><div class="control-extra-buttons">${extra}</div><div class="control-links"><a class="btn secondary small" href="/?screen=host" target="_blank" rel="noopener">Bewerk inhoud en instellingen</a><a class="btn secondary small" href="/?screen=player&amp;room=${encodeURIComponent(state.room)}" target="_blank" rel="noopener">Open spelerpagina</a><a class="btn secondary small" href="/?screen=tv" target="_blank" rel="noopener">Tv zonder knoppen</a></div></details>${playerPanel}</aside></div>`;
+  return `<div class="control-layout" data-room="${esc(state.room)}"><section id="control-stage" class="control-stage" aria-label="Live tv-presentatie">${renderTV()}</section><aside class="control-dock card"><div class="eyebrow">Live regie · kamer ${esc(state.room)}</div><h2 id="control-title" class="section-title">${awards?'De grote finale':c?`Spel ${c.number} · ${esc(state.kinds[c.kind])}`:'De kerstshow'}</h2><p id="control-status" class="muted">${c?.series_total>1?`${c.kind==='geo'?'Locatie':'Vraag'} ${c.step_index+1} van ${c.series_total} · `:''}${awards?'Prijsuitreiking':c?esc(phaseName(c.phase)):'Lobby'} · alle schermen verbonden</p><div id="control-actions" class="control-actions">${action}${auctionChoice}<p class="muted control-guide">${guide}</p></div>${renderLocalGeoPanel()}<details id="control-extra" class="control-extra"><summary>Extra regie en instellingen</summary><div class="control-extra-buttons">${extra}</div><div class="control-links"><a class="btn secondary small" href="/?screen=host" target="_blank" rel="noopener">Bewerk inhoud en instellingen</a><a class="btn secondary small" href="/?screen=player&amp;room=${encodeURIComponent(state.room)}" target="_blank" rel="noopener">Open spelerpagina</a><a class="btn secondary small" href="/?screen=tv" target="_blank" rel="noopener">Tv zonder knoppen</a></div></details>${playerPanel}</aside></div>`;
 }
 const previousHost = window.renderHost;
 window.renderHost = function() {
@@ -616,14 +628,14 @@ window.renderResults = function(c,tv) {
   return html+sipRows+(lines.length?`<section class="card wine"><h2 class="section-title">Beloningen en opdrachten</h2>${lines.join('')}</section>`:'')+playerChoice;
 };
 window.chooseSource = async function(field) {
-  if(selectedKind!=='geo' || !['video','image'].includes(field)) return previousChooseSource(field);
+  if(selectedKind!=='geo' || !['video','tv_video','image'].includes(field)) return previousChooseSource(field);
   try {
     const response=await fetch('/api/source-files?kind=geo&token='+encodeURIComponent(token));
     const data=await response.json();
     if(!response.ok) throw Error(data.error||'Locatiebronmateriaal niet beschikbaar');
-    const files=data.files.filter(file=>field==='video'?file.type.startsWith('video/'):file.type.startsWith('image/'));
+    const files=data.files.filter(file=>field!=='image'?file.type.startsWith('video/'):file.type.startsWith('image/'));
     const overlay=document.createElement('div');overlay.className='source-overlay';
-    overlay.innerHTML=`<div class="source-dialog card" role="dialog" aria-modal="true" aria-label="Kies locatiebestand"><div class="source-heading"><div><div class="eyebrow">Bronmateriaal · locaties</div><h2 class="section-title">Kies een ${field==='video'?'video':'foto'}</h2><p class="muted">Bestanden uit bronmateriaal/locaties</p></div><button class="btn secondary small" data-close-source>Sluiten</button></div>${files.length?`<div class="source-grid">${files.map(locationSourceTile).join('')}</div>`:`<p class="note">Nog geen ${field==='video'?'MP4-, M4V- of WebM-video’s':'foto’s'} in bronmateriaal/locaties. Zet je bestand daar neer en open deze kiezer opnieuw.</p>`}</div>`;
+    overlay.innerHTML=`<div class="source-dialog card" role="dialog" aria-modal="true" aria-label="Kies locatiebestand"><div class="source-heading"><div><div class="eyebrow">Bronmateriaal · locaties</div><h2 class="section-title">Kies een ${field!=='image'?'video':'foto'}</h2><p class="muted">Bestanden uit bronmateriaal/locaties</p></div><button class="btn secondary small" data-close-source>Sluiten</button></div>${files.length?`<div class="source-grid">${files.map(locationSourceTile).join('')}</div>`:`<p class="note">Nog geen ${field!=='image'?'MP4-, M4V- of WebM-video’s':'foto’s'} in bronmateriaal/locaties. Zet je bestand daar neer en open deze kiezer opnieuw.</p>`}</div>`;
     overlay.addEventListener('click',event=>{
       const choice=event.target.closest('[data-source-url]');
       if(choice){setPath(draft,field,choice.dataset.sourceUrl.split('?')[0]);const input=document.querySelector(`[data-field="${field}"]`);if(input)input.value=choice.dataset.sourceUrl.split('?')[0];overlay.remove();notify('Locatiebestand gekozen. Klik op Bewaar wijzigingen.');}
