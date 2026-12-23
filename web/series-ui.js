@@ -696,8 +696,8 @@ function drinkEditor(){
   return `<section class="card"><h2 class="section-title">Shotjesrad · ${state.mode==='live'?'Speelvoorraad':'Testvoorraad'}</h2>
   <label>Quizmaster<select id="drink-host"><option value="">Quizmaster op tv</option>${state.players.map(p=>`<option value="${esc(p.id)}" ${p.id===settings.quizmaster?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
   <div class="drink-stock-list">${(drinks||[]).map(d=>`<div class="drink-stock-row">
-    ${drinkPicture(d.image)}<div><strong>${esc(d.name)}</strong><small>${d.excluded?'0% kans':d.remaining===0?'Niet beschikbaar':'Beschikbaar'} · ${d.selected}× gekozen · ${d.remaining===null?'Voor meerdere draaien':d.remaining+' op voorraad'}</small></div>
-    <button class="btn small secondary" data-drink-stock="${esc(d.id)}" ${d.excluded?'disabled':''}>${d.remaining===0?'Vul aan':'Markeer leeg'}</button>
+    ${drinkPicture(d.image)}<div><strong>${esc(d.name)}</strong><small>${d.remaining===0?'Niet beschikbaar':'Beschikbaar'} · ${d.selected}× gekozen · ${d.remaining===null?'Voor meerdere draaien':d.remaining+' op voorraad'}</small></div>
+    <button class="btn small secondary" data-drink-stock="${esc(d.id)}">${d.remaining===0?'Vul aan':'Markeer leeg'}</button>
   </div>`).join('')}</div>
   ${globalThis.AAPJES_SUPABASE_URL?`<label class="drink-upload">Upload flesafbeeldingen<input type="file" id="drink-images" accept="image/png" multiple></label>`:''}</section>`;
 }

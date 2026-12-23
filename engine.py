@@ -87,14 +87,14 @@ def default_state():
             "history": [], "settings": {"budget": START_SIPS, "wheel": WHEEL_OPTIONS[:], "drinks": copy.deepcopy(DRINKS), "points": [10, 7, 5, 3, 1, 0],
                                       "timers": DEFAULT_TIMERS.copy(), "series_rounds": {"geo": 7, "minority": 6},
                                       "sound": True},
-            "awards_stage": -1, "revision": 0, "schema_version": 17,
+            "awards_stage": -1, "revision": 0, "schema_version": 18,
             "drink_stock": {},
             "session_id": secrets.token_urlsafe(16), "mode": "test"}
 
 DOOM_REPLACEMENTS = {"vrijstelling": "-2 biedslokken", "mystery smaakchallenge": "-1 biedslok"}
 WHEEL_BUDGET_DELTAS = {"add1": 1, "add2": 2, "lose1": -1, "lose2": -2, "lose3": -3}
 DOOM_CATALOG_LABELS = {
-    "jägermeister", "stëlz", "salmari", "kersenmix", "zure citroenchallenge", "alcoholvrije mysterymix",
+    "la trappe dubbel", "jägermeister", "stëlz", "salmari", "kersenmix", "zure citroenchallenge", "alcoholvrije mysterymix",
     *(drink["name"].casefold() for drink in DRINKS),
 }
 DOOM_FIXED_LABELS = {
@@ -117,8 +117,18 @@ def updated_doom_options(options):
 def migrate_state(state):
     """Keep old scores/history while updating only future content and schedule."""
     version = state.get("schema_version", 1)
-    if version >= 17:
+    if version >= 18:
         return False
+    if version == 17:
+        state["settings"]["drinks"] = copy.deepcopy(DRINKS)
+        for drink in DRINKS:
+            if drink["id"].startswith("la-trappe-"):
+                stock = state["drink_stock"].get(drink["id"], {})
+                state["drink_stock"][drink["id"]] = {
+                    "selected": stock.get("selected", 0), "remaining": drink["stock"],
+                }
+        state["schema_version"] = 18
+        return True
     if version == 16:
         wheel = (state.get("current") or {}).get("wheel")
         if wheel:
@@ -131,7 +141,7 @@ def migrate_state(state):
                 else:
                     wheel["fortune_index"] = 0
         state["schema_version"] = 17
-        return True
+        return migrate_state(state)
     if version == 15:
         for item in state["catalog"].get("memory", []):
             item["items"] = updated_memory_items(item.get("items", []))
@@ -1182,11 +1192,11 @@ class Game:
         if wheel["index"] == wheel.get("fortune_index"):
             return FORTUNE_OPTIONS
         drinks = self._available_drinks()
-        weight = 80 / (len(wheel["options"]) + len(drinks))
+        weight = 80 / (len(wheel["options"]) + sum(drink["weight"] for drink in drinks))
         entries = [(name, weight, "reroll" if name.startswith("🔄") else
                     {"-3 biedslokken": "lose3", "-2 biedslokken": "lose2"}.get(name, "doom"))
                    for name in wheel["options"]]
-        entries.extend((drink["name"], weight, "drink", drink) for drink in drinks)
+        entries.extend((drink["name"], weight * drink["weight"], "drink", drink) for drink in drinks)
         return [*entries, *SHOT_OPTIONS]
 
     @staticmethod
@@ -1222,13 +1232,12 @@ class Game:
     def _drink_inventory(self):
         return [
             {**drink, "remaining": drink["stock"], "selected": 0,
-             "excluded": drink["id"].startswith("la-trappe-"),
              **self.s["drink_stock"].get(drink["id"], {})}
             for drink in self.s["settings"]["drinks"]
         ]
 
     def _available_drinks(self):
-        return [drink for drink in self._drink_inventory() if drink["remaining"] != 0 and not drink["excluded"]]
+        return [drink for drink in self._drink_inventory() if drink["remaining"] != 0]
 
     def _advance_wheel(self, c):
         wheel = c["wheel"]
@@ -1240,7 +1249,7 @@ class Game:
                 self.s["awards_stage"] = 0
 
     def _shot_entries(self):
-        return [(drink["name"], 1, "drink", drink) for drink in self._available_drinks()]
+        return [(drink["name"], drink["weight"], "drink", drink) for drink in self._available_drinks()]
 
     def _spin_shot(self, wheel):
         shot = wheel.pop("shot_pending")

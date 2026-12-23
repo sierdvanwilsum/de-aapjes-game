@@ -170,8 +170,8 @@ class PracticalRounds(unittest.TestCase):
         c = game.s["current"]
         payload = {"round_id": c["id"]}
         self.assertEqual(len({d["image"] for d in DRINKS}), 11)
-        drinks = DRINKS[3:]
-        for pick in range(3):
+        drinks = DRINKS
+        for pick in range(6):
             wheel = c["wheel"] = game._wheel([self.a["id"]], fortune_index=0 if pick % 2 == 0 else None, opened=True)
             wheel["mystery"] = pick in (2, 5)
             with patch("engine.random.choices", return_value=[len(game._wheel_entries(wheel)) - 1]):
@@ -184,7 +184,7 @@ class PracticalRounds(unittest.TestCase):
                 choice.assert_not_called()
                 game.host_action("wheel_spin", {**payload, "attempt_id": parent["id"]})
             choice.assert_called_once()
-            self.assertEqual(choice.call_args.kwargs["weights"], [1] * (8 - pick))
+            self.assertEqual(choice.call_args.kwargs["weights"], [d["weight"] for d in drinks[pick:]])
             restored = Game(initial_state=game.s)
             child = restored.s["current"]["wheel"]["attempts"][-1]
             self.assertEqual(child["images"], [d["image"] for d in drinks[pick:]])
@@ -199,8 +199,8 @@ class PracticalRounds(unittest.TestCase):
             game, c = restored, restored.s["current"]
 
         inventory = game.public_state(game.s["host_token"])["admin"]["drink_inventory"]
-        self.assertEqual([d["remaining"] for d in inventory], [1]*3 + [0]*2 + [None]*6)
-        self.assertEqual([d["selected"] for d in inventory], [0]*3 + [1]*3 + [0]*5)
+        self.assertEqual([d["remaining"] for d in inventory], [0]*5 + [None]*6)
+        self.assertEqual([d["selected"] for d in inventory], [1]*6 + [0]*5)
         update = {"id": drinks[0]["id"], "available": True, "selected": 1, "session_id": game.s["session_id"]}
         game.host_action("drink_stock", update)
         revision = game.s["revision"]
@@ -219,7 +219,7 @@ class PracticalRounds(unittest.TestCase):
 
     def test_doom_and_shot_share_drink_stock(self):
         game = self.game
-        drinks = DRINKS[3:]
+        drinks = DRINKS
         game.start_round("perfect20")
         game.host_action("skip", {})
         c = game.s["current"]
@@ -231,6 +231,8 @@ class PracticalRounds(unittest.TestCase):
             entries = g._wheel_entries(wheel)
             self.assertAlmostEqual(sum(entry[1] for entry in entries), 100)
             self.assertEqual([entry[1] for entry in entries[-2:]], [10, 10])
+            beer = [entry[1] for entry in entries if entry[0].startswith("La Trappe")]
+            self.assertTrue(all(weight > 100 / len(entries) for weight in beer))
             index = next(i for i, entry in enumerate(entries) if entry[0] == label)
             with patch("engine.random.choices", return_value=[index]):
                 g.host_action("wheel_spin", {"round_id": current["id"]})
@@ -239,7 +241,7 @@ class PracticalRounds(unittest.TestCase):
         payload = {"round_id": c["id"]}
         view = game.public_state()["current"]["wheel"]
         self.assertEqual([image for image in view["images"] if image], [d["image"] for d in drinks])
-        self.assertEqual(len(view["labels"]), 14)
+        self.assertEqual(len(view["labels"]), 17)
         attempt = spin(game, drinks[0]["name"])
         self.assertEqual(attempt["images"][attempt["index"]], drinks[0]["image"])
         game = Game(initial_state=game.s)
@@ -263,12 +265,11 @@ class PracticalRounds(unittest.TestCase):
         game.host_action("wheel_next", {**payload, "attempt_id": child["id"]})
 
         view = game.public_state()["current"]["wheel"]
-        self.assertEqual(len(view["labels"]), 12)
+        self.assertEqual(len(view["labels"]), 15)
         self.assertEqual([image for image in view["images"] if image], [d["image"] for d in drinks[2:]])
         spin(game, drinks[2]["name"])
         self.assertEqual(game.s["drink_stock"], {
-            **{drink["id"]: {"remaining": 0, "selected": 1} for drink in drinks[:2]},
-            drinks[2]["id"]: {"remaining": None, "selected": 1},
+            drink["id"]: {"remaining": 0, "selected": 1} for drink in drinks[:3]
         })
 
     def test_drinks_catalog_migration_and_decorative_slots(self):
@@ -280,6 +281,23 @@ class PracticalRounds(unittest.TestCase):
         game = Game(initial_state=self.game.s)
         self.assertEqual(game.s["settings"]["drinks"], DRINKS)
         self.assertEqual(game.s["settings"]["quizmaster"], self.a["id"])
+
+    def test_latrappes_restock_in_existing_session_without_resetting_other_drinks(self):
+        old = self.game.s
+        old["schema_version"] = 17
+        old["drink_stock"] = {
+            "la-trappe-tripel": {"selected": 1, "remaining": 0},
+            "jack-daniels-mini": {"selected": 1, "remaining": 0},
+        }
+        game = Game(initial_state=old)
+        rows = {d["id"]: d for d in game._drink_inventory()}
+        self.assertNotIn("la-trappe-dubbel", rows)
+        self.assertEqual(rows["la-trappe-bockbier"]["remaining"], 1)
+        self.assertEqual(rows["la-trappe-tripel"]["remaining"], 1)
+        self.assertEqual(rows["la-trappe-tripel"]["selected"], 1)
+        self.assertEqual(rows["la-trappe-quadrupel"]["remaining"], 1)
+        self.assertEqual(rows["jack-daniels-mini"]["remaining"], 0)
+        self.assertEqual(Game(initial_state=game.s).s["drink_stock"], game.s["drink_stock"])
 
     def test_geo_draft_survives_reload_and_locks_at_deadline(self):
         self.game.start_round("geo")

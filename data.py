@@ -28,9 +28,10 @@ WHEEL_OPTIONS = ["👟 Adje Schoen", "-3 biedslokken", "-2 biedslokken", "🔄 N
 SHOT_OPTIONS = (("Shotje voor de quizmaster", 10, "shot_host"),
                 ("Zelf aan het Shotjesrad draaien", 10, "shot_self"))
 DRINKS = [
-    {"id": slug, "name": name, "image": f"/bronmateriaal/shotjesrad/{slug}.png", "stock": stock}
+    {"id": slug, "name": name, "image": f"/bronmateriaal/shotjesrad/{slug}.png", "stock": stock,
+     "weight": 1.25 if slug.startswith("la-trappe-") else 1}
     for slug, name, stock in (
-        ("la-trappe-dubbel", "La Trappe Dubbel", 1),
+        ("la-trappe-bockbier", "La Trappe Bockbier", 1),
         ("la-trappe-tripel", "La Trappe Tripel", 1),
         ("la-trappe-quadrupel", "La Trappe Quadrupel", 1),
         ("jack-daniels-mini", "Jack Daniel's Tennessee Whiskey Mini", 1),
@@ -43,7 +44,7 @@ DRINKS = [
         ("salmari", "Salmari", None),
     )
 ]
-DRINK_IMAGES = {drink["image"] for drink in DRINKS}
+DRINK_IMAGES = {drink["image"] for drink in DRINKS} | {"/bronmateriaal/shotjesrad/la-trappe-dubbel.png"}
 
 FORTUNE_OPTIONS = (
     ("+2 biedslokken", 11.5, "add2"), ("+1 biedslok", 7.5, "add1"),
