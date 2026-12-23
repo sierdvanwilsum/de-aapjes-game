@@ -87,7 +87,7 @@ def default_state():
             "history": [], "settings": {"budget": START_SIPS, "wheel": WHEEL_OPTIONS[:], "drinks": copy.deepcopy(DRINKS), "points": [10, 7, 5, 3, 1, 0],
                                       "timers": DEFAULT_TIMERS.copy(), "series_rounds": {"geo": 7, "minority": 6},
                                       "sound": True},
-            "awards_stage": -1, "revision": 0, "schema_version": 18,
+            "awards_stage": -1, "revision": 0, "schema_version": 19,
             "drink_stock": {},
             "session_id": secrets.token_urlsafe(16), "mode": "test"}
 
@@ -117,8 +117,12 @@ def updated_doom_options(options):
 def migrate_state(state):
     """Keep old scores/history while updating only future content and schedule."""
     version = state.get("schema_version", 1)
-    if version >= 18:
+    if version >= 19:
         return False
+    if version == 18:
+        state["settings"]["drinks"] = copy.deepcopy(DRINKS)
+        state["schema_version"] = 19
+        return True
     if version == 17:
         state["settings"]["drinks"] = copy.deepcopy(DRINKS)
         for drink in DRINKS:
@@ -128,7 +132,7 @@ def migrate_state(state):
                     "selected": stock.get("selected", 0), "remaining": drink["stock"],
                 }
         state["schema_version"] = 18
-        return True
+        return migrate_state(state)
     if version == 16:
         wheel = (state.get("current") or {}).get("wheel")
         if wheel:

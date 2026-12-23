@@ -36,6 +36,7 @@ DRINKS = [
         ("la-trappe-quadrupel", "La Trappe Quadrupel", 1),
         ("jack-daniels-mini", "Jack Daniel's Tennessee Whiskey Mini", 1),
         ("jagermeister-mini", "Jägermeister Original Mini", 1),
+        ("flugel", "Flügel", 1),
         ("martini-rosso", "Martini Rosso", None),
         ("bacardi-carta-blanca", "Bacardi Carta Blanca", None),
         ("absolut-vodka", "Absolut Vodka", None),
